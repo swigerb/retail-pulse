@@ -60,16 +60,20 @@ public partial class DeploymentContractTests
         YamlNode? hook = GetChild(hooks, hookName);
         hook.Should().NotBeNull($"azure.yaml hooks must declare '{hookName}'");
         var hookMap = (YamlMappingNode)hook;
+        GetChild(hookMap, "continueOnError").Should().BeNull(
+            "platform-specific hooks cannot mix shared execution settings with both platform variants");
 
         var windows = (YamlMappingNode?)GetChild(hookMap, "windows");
         windows.Should().NotBeNull($"'{hookName}' must have a windows variant");
         Scalar(windows, "shell").Should().Be("pwsh", $"'{hookName}' windows variant must run under pwsh");
         Scalar(windows, "run").Should().Be(windowsRun);
+        Scalar(windows, "continueOnError").Should().Be("false", $"'{hookName}' must fail closed on Windows");
 
         var posix = (YamlMappingNode?)GetChild(hookMap, "posix");
         posix.Should().NotBeNull($"'{hookName}' must have a posix variant");
         Scalar(posix, "shell").Should().Be("sh", $"'{hookName}' posix variant must run under sh");
         Scalar(posix, "run").Should().Be(posixRun);
+        Scalar(posix, "continueOnError").Should().Be("false", $"'{hookName}' must fail closed on POSIX");
     }
 
     // ── Hook scripts exist, are cross-platform, and do the right work ────────
