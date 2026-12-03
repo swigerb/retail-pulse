@@ -12,11 +12,12 @@
     <!-- Azure / AI -->
     <PackageVersion Include="Azure.AI.Agents.Persistent" Version="1.1.0" />
     <PackageVersion Include="Azure.AI.ContentSafety" Version="1.0.0" />
-    <PackageVersion Include="Azure.AI.OpenAI" Version="2.1.0" />
     <PackageVersion Include="Azure.AI.Projects" Version="3.0.0" />
     <PackageVersion Include="Azure.Identity" Version="1.21.0" />
     <PackageVersion Include="Azure.Monitor.OpenTelemetry.AspNetCore" Version="1.6.0" />
     <PackageVersion Include="Azure.Search.Documents" Version="12.1.0" />
+    <!-- Used directly for the gateway chat client (OpenAiChatClientFactory). Pinned to the stable version Azure.AI.Projects and Microsoft.Agents.AI.OpenAI already resolve, so there is a single OpenAI binary in the graph. -->
+    <PackageVersion Include="OpenAI" Version="2.15.0" />
     <!-- Microsoft Agents Framework -->
     <PackageVersion Include="Microsoft.Agents.AI" Version="1.28.0" />
     <PackageVersion Include="Microsoft.Agents.AI.Abstractions" Version="1.28.0" />

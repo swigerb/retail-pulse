@@ -338,10 +338,10 @@ public partial class DeploymentContractTests
     {
         // Root cause of the 2026-08-11 production incident: the APIM API's registered
         // path is '{inferenceApiPath}/openai' (so its OpenAPI import matches AOAI's real
-        // '/openai/deployments/...' route shape), but Azure.AI.OpenAI's AzureOpenAIClient
+        // '/openai/deployments/...' route shape), but the chat client (OpenAiChatClientFactory)
         // itself appends '/openai/deployments/{id}/...' to whatever endpoint it is given.
         // If `inferenceEndpoint` echoed the API's full registered path (including the
-        // trailing '/openai'), the SDK would double it up into
+        // trailing '/openai'), the client would double it up into
         // '.../inference/openai/openai/deployments/...', which APIM rejects as 404
         // OperationNotFound before any agent/tool execution starts. The output must use
         // only the base `inferenceApiPath` (e.g. '.../inference'), never
@@ -352,11 +352,11 @@ public partial class DeploymentContractTests
         apimApi.Should().Contain(
             "output inferenceEndpoint string = '${apim.properties.gatewayUrl}/${inferenceApiPath}'",
             "inferenceEndpoint must be built from the base inferenceApiPath param, not api.properties.path, " +
-            "so the AzureOpenAIClient's own '/openai/deployments/...' suffix does not get doubled");
+            "so the chat client's own '/openai/deployments/...' suffix does not get doubled");
         apimApi.Should().NotMatchRegex(
             @"output\s+inferenceEndpoint\s+string\s*=\s*'\$\{apim\.properties\.gatewayUrl\}/\$\{api\.properties\.path\}'",
             "inferenceEndpoint must not be derived from api.properties.path (that path already ends in " +
-            "'/openai', which combined with the SDK's own suffix produces a double '/openai/openai/' segment)");
+            "'/openai', which combined with the chat client's own suffix produces a double '/openai/openai/' segment)");
     }
 
     [Fact]
