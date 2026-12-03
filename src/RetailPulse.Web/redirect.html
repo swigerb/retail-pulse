@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; base-uri 'none'; form-action 'none';">
+    <!-- Static title on purpose: until the bridge script runs, the tab/history entry would otherwise show this URL, which carries the raw auth response. -->
+    <title>Signing in</title>
+  </head>
+  <body>
+    <p>Processing authentication...</p>
+    <script type="module" src="/src/auth/redirectBridge.ts"></script>
+  </body>
+</html>

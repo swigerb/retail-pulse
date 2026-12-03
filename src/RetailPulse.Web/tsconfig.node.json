@@ -20,5 +20,10 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["vite.config.ts", "src/__tests__/lockfileIntegrity.test.ts"]
+  "include": [
+    "vite.config.ts",
+    "src/__tests__/lockfileIntegrity.test.ts",
+    "src/__tests__/typescriptToolchain.test.ts",
+    "src/__tests__/redirectBridgePage.test.ts"
+  ]
 }

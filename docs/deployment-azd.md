@@ -52,14 +52,14 @@ below for worked examples of enabling Azure AI Search and Content Safety.
 | Monitoring | Application Insights + Log Analytics | Full OpenTelemetry pipeline |
 | App data storage | Container-local temp (no durable volume) | The API's SQLite stores (cost/audit/memory/approvals/alerts) live in the replica's temp dir. **No Azure Files mount** — tenant governance forbids account-key CIFS mounts (see the incident note below), so observability history is per-replica and resets on replacement. |
 | AI Gateway | Azure API Management | First-class azd IaC in `infra/modules/apim*.bicep` |
-| Authentication | Microsoft Entra ID | Single-tenant SPA/API app registration (MSAL PKCE). See [authentication-entra.md](./authentication-entra.md). Set `RETAIL_PULSE_ENTRA_*` before `azd provision`; `infra/modules/container-apps.bicep` pins `Authentication__Mode=Entra`, `Security__RequireAuth=true`, and `ASPNETCORE_ENVIRONMENT=Production` directly on the API Container App (provider-neutral mode contract — see [ADR-005](./adr/005-provider-neutral-authentication.md)), and the postprovision hook then disables ACA platform (Easy Auth) so it can't double-wrap the in-process JWT boundary. |
+| Authentication | Microsoft Entra ID | Single-tenant SPA/API app registration (MSAL PKCE). See [authentication-entra.md](./authentication-entra.md). Set `RETAIL_PULSE_ENTRA_*` before `azd provision`; `infra/modules/container-apps.bicep` pins `Authentication__Mode=Entra`, `Security__RequireAuth=true`, and `ASPNETCORE_ENVIRONMENT=Production` directly on the API Container App (provider-neutral mode contract — see [ADR-005](./adr/005-provider-neutral-authentication.md)), and the postprovision hook then disables ACA platform (Easy Auth) so it can't double-wrap the in-process JWT boundary. The SPA signs in through `<origin>/redirect.html` (MSAL Browser 5 redirect bridge), so register that URI and the bare origin with `scripts/Setup-EntraAuth.ps1` and verify them **before** `azd deploy` (or `azd up`) publishes the SPA; the order, including the brand-new-environment flow, is in the [cutover section of authentication-entra.md](./authentication-entra.md#cutover-wire-it-into-azd-and-deploy). |
 
 ## Prerequisites
 
 - [Azure Developer CLI](https://aka.ms/azd-install) (v1.11+)
 - [Azure CLI](https://aka.ms/install-azure-cli)
-- [.NET 10 SDK](https://dot.net/download)
-- [Node.js 20+](https://nodejs.org)
+- [.NET 11 SDK](https://dot.net/download)
+- [Node.js 20.19+, 22.13+, or 24+](https://nodejs.org) (the frontend tests need 22.22.2+, 24.15+, or 26+)
 - An Azure subscription in which the deploying principal can **create role assignments** — for example **Owner** or **User Access Administrator**, *plus* the resource-deployment permissions needed to create the resources (e.g. **Contributor**). Role-assignment permission is required because the postprovision hook grants each Container App's managed identity `AcrPull` on the registry; **Contributor alone cannot create role assignments** and the identity-based registry pull will fail.
 
 ## Quick Start
@@ -560,6 +560,18 @@ matching tenant/client ids, the ephemeral-storage acknowledgement, and the **abs
 exposed), and the Entra app-registration posture (delegating to `Verify-EntraAuth.ps1`). Pair it
 with `pwsh scripts/Test-ProviderMatrix.ps1` before a release to exercise the full secret-free
 provider build/test matrix.
+
+The Entra step runs `Verify-EntraAuth.ps1` **without** `-FrontendOrigin`, so it enforces only that
+script's baseline: some SPA redirect URI is registered, and some registered SPA redirect URI ends
+with `/redirect.html` (the MSAL Browser 5 redirect-bridge page the SPA signs in through). It
+therefore **fails** until a bridge URI is registered, and it does not check any particular origin.
+To check specific origins, run the Entra verifier directly, once per origin
+([authentication-entra.md](./authentication-entra.md) covers the registration order, in its
+cutover section, and how to check several origins in one run):
+
+```pwsh
+pwsh scripts/Verify-EntraAuth.ps1 -TenantId <tenant-guid> -ClientId <client-guid> -FrontendOrigin https://<swa>
+```
 
 ### Frontend → API routing and SignalR
 

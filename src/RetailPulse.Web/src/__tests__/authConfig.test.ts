@@ -52,12 +52,14 @@ describe('buildAuthConfig', () => {
     expect(cfg.apiScopes).toEqual(['api://retail-pulse/access_as_user']);
   });
 
-  it('sets redirect URIs to the provided origin and never persists tokens in localStorage', () => {
+  it('routes redirect URIs through the same-origin bridge page and never persists tokens in localStorage', () => {
     const cfg = buildAuthConfig(
       { VITE_ENTRA_TENANT_ID: 't', VITE_ENTRA_CLIENT_ID: 'c' },
       ORIGIN,
     );
-    expect(cfg.msalConfig.auth.redirectUri).toBe(ORIGIN);
+    // MSAL 5 sends every redirect/popup/silent response to the bridge page; this exact URI must be
+    // registered as an SPA redirect URI on the Entra app (scripts/Setup-EntraAuth.ps1 -RedirectUri).
+    expect(cfg.msalConfig.auth.redirectUri).toBe(`${ORIGIN}/redirect.html`);
     expect(cfg.msalConfig.auth.postLogoutRedirectUri).toBe(ORIGIN);
     expect(cfg.msalConfig.cache?.cacheLocation).toBe('sessionStorage');
   });

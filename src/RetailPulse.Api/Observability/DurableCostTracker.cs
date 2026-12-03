@@ -80,7 +80,7 @@ public sealed class DurableCostTracker : ICostTracker, IDisposable
 
     private void EnsurePlanAttributionColumns()
     {
-        HashSet<string> columns = new(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> columns = [with(StringComparer.OrdinalIgnoreCase)];
         using (SqliteCommand probe = _connection.CreateCommand())
         {
             probe.CommandText = "PRAGMA table_info(cost_events)";

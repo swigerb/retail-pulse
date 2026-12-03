@@ -5,8 +5,9 @@ namespace RetailPulse.Contracts.ValueObjects;
 /// </summary>
 public readonly record struct Region
 {
-    private static readonly HashSet<string> _knownRegions = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly HashSet<string> _knownRegions =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "Northeast",
         "Southeast",
         "Midwest",
@@ -19,7 +20,7 @@ public readonly record struct Region
         "West",
         "Central",
         "National"
-    };
+    ];
 
     public string Value { get; }
 

@@ -127,6 +127,6 @@ line endings across roughly seventy files that are otherwise untouched.
 ## Project Context
 
 - **Owner:** Brian Swiger
-- **Stack:** .NET 10, C#, Aspire (host + OTel, non-containerized), React/Vite/TypeScript, Azure API Management, AI Gateway pattern
+- **Stack:** .NET 11, C#, Aspire (host + OTel, non-containerized), React/Vite/TypeScript, Azure API Management, AI Gateway pattern
 - **Description:** Retail Pulse — a generic pro-code agentic demo for retail & consumer goods organizations (grocers, QSRs, big box retail). Built on Patron Pulse but updated to be generic with tenant configuration, extra organization examples, and corrected diagrams.
 - **Created:** 2026-04-30

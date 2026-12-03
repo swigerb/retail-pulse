@@ -13,10 +13,10 @@
     <PackageVersion Include="Azure.AI.Agents.Persistent" Version="1.1.0" />
     <PackageVersion Include="Azure.AI.ContentSafety" Version="1.0.0" />
     <PackageVersion Include="Azure.AI.OpenAI" Version="2.1.0" />
-    <PackageVersion Include="Azure.AI.Projects" Version="2.0.1" />
+    <PackageVersion Include="Azure.AI.Projects" Version="3.0.0" />
     <PackageVersion Include="Azure.Identity" Version="1.21.0" />
     <PackageVersion Include="Azure.Monitor.OpenTelemetry.AspNetCore" Version="1.6.0" />
-    <PackageVersion Include="Azure.Search.Documents" Version="12.0.0" />
+    <PackageVersion Include="Azure.Search.Documents" Version="12.1.0" />
     <!-- Microsoft Agents Framework -->
     <PackageVersion Include="Microsoft.Agents.AI" Version="1.28.0" />
     <PackageVersion Include="Microsoft.Agents.AI.Abstractions" Version="1.28.0" />
@@ -29,15 +29,15 @@
     <!-- API Versioning -->
     <PackageVersion Include="Asp.Versioning.Http" Version="10.2.3" />
     <!-- ASP.NET Core / Extensions -->
-    <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="11.0.0" />
     <PackageVersion Include="Microsoft.AspNetCore.SignalR.Client" Version="11.0.0" />
-    <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="11.0.0" />
     <PackageVersion Include="Microsoft.Bcl.Memory" Version="11.0.0" />
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="11.0.0" />
-    <PackageVersion Include="Microsoft.Extensions.AI" Version="11.0.0" />
-    <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="11.0.0" />
-    <PackageVersion Include="Microsoft.Extensions.ServiceDiscovery" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.AI" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.ServiceDiscovery" Version="11.0.1" />
     <PackageVersion Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.23.0" />
     <!-- MCP -->
     <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.0" />
@@ -52,20 +52,20 @@
     <PackageVersion Include="YamlDotNet" Version="18.1.0" />
     <!-- Load Testing -->
     <PackageVersion Include="NBomber" Version="6.7.1" />
-    <PackageVersion Include="NBomber.Http" Version="6.2.1" />
+    <PackageVersion Include="NBomber.Http" Version="7.0.0" />
     <!-- Benchmarks -->
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
     <!-- Security pins (transitive — close known advisories; remove when parents ship fixed deps) -->
-    <!-- ASP.NET Core 10 OpenApi requires the 2.x line; 3.x requires a separate .NET 11 framework migration. -->
-    <PackageVersion Include="Microsoft.OpenApi" Version="2.13.1" />
-    <!-- Keep the compatible serviced 2.x floor until a separately validated MessagePack 3 migration. -->
-    <PackageVersion Include="MessagePack" Version="2.5.307" />
+    <!-- GHSA-v5pm-xwqc-g5wc: Microsoft.OpenApi 3.x <= 3.5.3 and 2.x <= 2.7.4. Microsoft.AspNetCore.OpenApi 11 requires [3.11.0, 4.0.0); pinned to the newest 3.x patch. -->
+    <PackageVersion Include="Microsoft.OpenApi" Version="3.11.1" />
+    <!-- NuGet audit is clean from MessagePack 2.5.303 (2.x line) and 3.1.9 (3.x line); older versions carry up to 13 advisories, e.g. GHSA-hv8m-jj95-wg3x (high). Reached via Aspire.Hosting/StreamJsonRpc and NBomber.Contracts; no first-party use. 3.x verified against StreamJsonRpc, MessagePack.FSharpExtensions and NBomber on .NET 11. -->
+    <PackageVersion Include="MessagePack" Version="3.1.12" />
     <!-- GHSA-2m69-gcr7-jv3q: SQLitePCLRaw.lib.e_sqlite3 <= 2.1.11 (via Microsoft.Data.Sqlite). Floor raised to 3.0.5 (latest 3.x patch). -->
     <PackageVersion Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
     <PackageVersion Include="SQLitePCLRaw.core" Version="3.0.5" />
     <PackageVersion Include="SQLitePCLRaw.provider.e_sqlite3" Version="3.0.5" />
     <!-- Test -->
-    <PackageVersion Include="coverlet.collector" Version="10.1.0" />
+    <PackageVersion Include="coverlet.collector" Version="10.1.1" />
     <PackageVersion Include="FluentAssertions" Version="8.11.0" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <PackageVersion Include="Moq" Version="4.21.0" />

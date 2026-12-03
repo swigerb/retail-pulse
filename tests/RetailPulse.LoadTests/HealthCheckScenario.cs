@@ -21,7 +21,7 @@ public class HealthCheckScenario
         return Scenario.Create("health_check", async context =>
             {
                 HttpRequestMessage request = Http.CreateRequest("GET", $"{BaseUrl}/health");
-                Response<HttpResponseMessage> response = await Http.Send(httpClient, request);
+                Response<HttpResponseMessage> response = await httpClient.SendRequest(request);
                 return response;
             })
             .WithoutWarmUp()

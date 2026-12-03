@@ -142,3 +142,22 @@ Decisions, entry "Production hardening session — final outcomes"):
 No implementation files were modified by Scribe. No secrets, tokens,
 `.auth/me` payloads, screenshots, or raw azd/deployment output committed to
 tracked state.
+
+### 2026-12-02T20:15:17-05:00 — .NET 11 upgrade: backend, CI and Entra scripts (Costco)
+
+- Upgraded to .NET 11 GA (SDK 11.0.100) on branch `swigerb-upgrade-to-dotnet-11` (base `52da7f1`); all changes uncommitted.
+- All 11 csproj `net10.0` -> `net11.0`, including the standalone `deploy/foundry-agent/DeployAgent.csproj` and `scripts/gateway-safety-selftest/GatewaySafetySelfTest.csproj`.
+- 12 NuGet bumps in `Directory.Packages.props`:
+  - `Microsoft.AspNetCore.Authentication.JwtBearer` 10.0.15 -> 11.0.0; `Microsoft.AspNetCore.OpenApi` 10.0.15 -> 11.0.0; `Microsoft.AspNetCore.TestHost` 10.0.15 -> 11.0.0.
+  - `Microsoft.OpenApi` 2.13.1 -> 3.11.1 (forced: AspNetCore.OpenApi 11.0.0 requires `Microsoft.OpenApi [3.11.0, 4.0.0)`).
+  - `MessagePack` 2.5.307 -> 3.1.12 (discretionary; AppHost/LoadTests runtime smoke is Kroger condition C3; fallback = revert that one line).
+  - `Azure.AI.Projects` 2.0.1 -> 3.0.0; `Azure.Search.Documents` 12.0.0 -> 12.1.0; `Microsoft.Extensions.AI` 11.0.0 -> 11.0.1; `Microsoft.Extensions.Http.Resilience` 11.0.0 -> 11.0.1; `Microsoft.Extensions.ServiceDiscovery` 11.0.0 -> 11.0.1; `NBomber.Http` 6.2.1 -> 7.0.0; `coverlet.collector` 10.1.0 -> 10.1.1.
+- Code: 3 NBomber.Http 7 call sites in `tests/RetailPulse.LoadTests/*Scenario.cs` (CS0618 -> `SendRequest`); 40 IDE0028 sites in 26 files rewritten with C# 15 `[with(...)]` collection-expression arguments (C# 15 is now required; fallback = revert that rewrite and set LangVersion 14).
+- Deleted `Directory.Build.targets`: its CS0757 Logging.Generators workaround is no longer needed on net11, because Microsoft.Extensions.Telemetry.Abstractions 11.0.1 ships the buildTransitive removal (restore with `git show HEAD:Directory.Build.targets`).
+- OpenAPI 3.x needed no transformer code change (the document is `openapi: 3.2.0`).
+- Deliberate pins kept: xunit 2.9.3 (latest of the v2 line; xunit.v3 out of scope); SQLitePCLRaw.* 3.0.5 (security floor GHSA-2m69-gcr7-jv3q); Aspire 17.0.0 (newest on the azure-default feed; `scripts/install-aspire-ci.sh` unchanged); Microsoft.VisualStudio.JavaScript.SDK 1.0.7204101 (newest on the feed).
+- CI/deploy: DOTNET_VERSION '10.0.x' -> '11.0.x'; eval artifact path net10.0 -> net11.0; `deploy/deploy.ps1` and `deploy/deploy.sh` SDK download URL -> /11.0; `actions/setup-node` v7.1.0 -> v7.2.0 (SHA `8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce`, published the same day; owner may roll back to v7.1.0 SHA `949feb2413d6458794dcd2491c4babbbce0c15c1`, which Kroger recommends); `sync-squad-labels.yml` comment-only normalization; `azure/login` stays at v3.1.0 (latest could not be verified: SAML 403, not retried).
+- Pin gate: 15 workflows, 46 `uses:` lines, 0 violations.
+- Entra follow-up: MSAL Browser 5 signs in via `<origin>/redirect.html`, but Setup registered only bare origins. `scripts/Setup-EntraAuth.ps1` now registers BOTH `<origin>` and `<origin>/redirect.html` (new Get-SpaRedirectUris; replace semantics: list ALL origins in one run). `scripts/Verify-EntraAuth.ps1` gained `-FrontendOrigin`. These scripts have never run against a tenant.
+
+Decision notes: .squad/decisions/inbox/costco-dotnet11-upgrade.md, .squad/decisions/inbox/costco-dotnet11-ci-deploy.md, .squad/decisions/inbox/costco-entra-redirect-bridge-uri.md

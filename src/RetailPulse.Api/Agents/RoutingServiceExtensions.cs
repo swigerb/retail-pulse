@@ -160,8 +160,9 @@ public static class RoutingServiceExtensions
     }
 
     /// <summary>Well-known composition-only section names that must never be routed to.</summary>
-    private static readonly HashSet<string> _orchestrationKeys = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly HashSet<string> _orchestrationKeys =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "router",
         "council-synthesis",
         "council-vote",
@@ -169,7 +170,7 @@ public static class RoutingServiceExtensions
         "exec-brief",
         "retail-pulse", // legacy composite prompt — not a specialist
         "planner", // #93: plan-first orchestration prompt — not a specialist
-    };
+    ];
 
     /// <summary>
     /// Registers a single specialist. Bespoke agents (Memory Management, Competitive

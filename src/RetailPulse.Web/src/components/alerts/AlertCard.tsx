@@ -189,7 +189,7 @@ export function AlertCard({
   const [interacted, setInteracted] = useState(false);
   const [progress, setProgress] = useState(100);
   const timerRef = useRef<ReturnType<typeof setInterval>>(undefined);
-  const startTimeRef = useRef(Date.now());
+  const startTimeRef = useRef(0);
 
   const handleInteraction = useCallback(() => {
     setInteracted(true);

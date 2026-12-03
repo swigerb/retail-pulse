@@ -12,7 +12,7 @@
 ## Project Context
 
 - **Project:** Retail Pulse — a generic pro-code agentic demo for retail & consumer goods organizations
-- **Stack:** .NET 10, C#, Aspire, React/Vite/TypeScript, Azure API Management, AI Gateway
+- **Stack:** .NET 11, C#, Aspire, React/Vite/TypeScript, Azure API Management, AI Gateway
 - **Owner:** Brian Swiger
 
 ## What I Own

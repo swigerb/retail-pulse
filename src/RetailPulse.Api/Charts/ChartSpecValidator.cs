@@ -17,10 +17,11 @@ namespace RetailPulse.Api.Charts;
 /// </summary>
 internal static class ChartSpecValidator
 {
-    private static readonly HashSet<string> _knownChartTypes = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly HashSet<string> _knownChartTypes =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "line", "bar", "groupedBar", "stackedBar", "horizontalBar", "pie", "donut", "gauge", "table",
-    };
+    ];
 
     /// <summary>
     /// True when <paramref name="chart"/> can be reduced to a renderable chart with

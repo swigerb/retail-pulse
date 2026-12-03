@@ -39,7 +39,7 @@ public class InMemoryAdaptiveCardState : IAdaptiveCardState
             Lifecycle = lifecycle,
             CreatedBy = request.CreatedBy,
             CreatedAt = DateTime.UtcNow,
-            Data = new Dictionary<string, object>(request.Data)
+            Data = [with(request.Data)]
         };
 
         if (!_cards.TryAdd(id, state))
@@ -304,7 +304,7 @@ public class InMemoryAdaptiveCardState : IAdaptiveCardState
             Id, Title, Type, Lifecycle, CreatedBy, CreatedAt,
             Votes.ToList().AsReadOnly(),
             Comments.ToList().AsReadOnly(),
-            new Dictionary<string, object>(Data),
+            [with(Data)],
             EscalationReason);
     }
 }

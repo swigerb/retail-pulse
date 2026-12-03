@@ -18,7 +18,7 @@ namespace RetailPulse.Api.Agents.Tools;
 public sealed class AgentToolRegistry
 {
     private readonly Dictionary<string, Func<IServiceProvider, AITool>> _factories =
-        new(StringComparer.OrdinalIgnoreCase);
+        [with(StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>Registered tool names (case-insensitive keys).</summary>
     public IReadOnlyCollection<string> RegisteredNames => _factories.Keys;

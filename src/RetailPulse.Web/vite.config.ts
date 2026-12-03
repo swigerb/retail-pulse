@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import type { Plugin } from 'vite';
@@ -16,13 +17,18 @@ const apiTarget = process.env.API_URL || 'http://localhost:5100';
  * cannot carry injected markup and cannot be overridden at runtime — it is static text in the
  * served document. All providers are statically bundled; this tag (not a JS string scan) is the
  * authoritative signal the read-only production verifier asserts against.
+ *
+ * The MSAL redirect-bridge page (redirect.html) is a separate HTML entry and is left untouched.
  */
 function authModeMetaPlugin(): Plugin {
   return {
     name: 'retail-pulse-auth-mode-meta',
     transformIndexHtml: {
       order: 'pre',
-      handler() {
+      handler(_html, ctx) {
+        if (ctx.path === '/redirect.html') {
+          return;
+        }
         const content = normalizeAuthMode(process.env.VITE_AUTH_MODE) ?? '';
         return [
           {
@@ -38,6 +44,15 @@ function authModeMetaPlugin(): Plugin {
 
 export default defineConfig({
   plugins: [react(), authModeMetaPlugin()],
+  build: {
+    rolldownOptions: {
+      // Second HTML entry: the MSAL 5 redirect bridge (`redirectUri`), see src/auth/redirectBridge.ts.
+      input: {
+        main: fileURLToPath(new URL('./index.html', import.meta.url)),
+        redirect: fileURLToPath(new URL('./redirect.html', import.meta.url)),
+      },
+    },
+  },
   server: {
     port: 5173,
     proxy: {

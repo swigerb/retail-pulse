@@ -141,7 +141,7 @@ public class ToolUsageStatsTests
         string? toolName = null,
         IDictionary<string, string>? tags = null)
     {
-        Dictionary<string, string>? spanTags = tags is null ? null : new Dictionary<string, string>(tags);
+        Dictionary<string, string>? spanTags = tags is null ? null : [with(tags)];
         if (toolName is not null)
         {
             spanTags ??= [];

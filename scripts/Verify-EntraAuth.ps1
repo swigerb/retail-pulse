@@ -13,6 +13,10 @@
       * Delegated scope (default access_as_user) is present and enabled.
       * App role (default RetailPulse.User) is present and enabled.
       * At least one SPA redirect URI is registered.
+      * At least one registered SPA redirect URI ends with /redirect.html (case-insensitive):
+        the MSAL Browser 5 redirect-bridge page the SPA signs in through. Always checked.
+      * With -FrontendOrigin, for EACH origin both <origin>/redirect.html (sign-in) and the bare
+        <origin> (post-logout redirect) are registered (exact match, case-insensitive).
       * Service principal exists with appRoleAssignmentRequired = true.
 
     Exits non-zero if any check fails, so it can gate a security review or CI step.
@@ -31,15 +35,27 @@
 .PARAMETER AppRoleValue
     Expected app role value. Default: RetailPulse.User.
 
+.PARAMETER FrontendOrigin
+    Optional. Origin(s) of the deployed SPA, as a comma-separated list (for example
+    https://white-sea-123.azurestaticapps.net,http://localhost:5173). For each origin the script
+    also checks that <origin>/redirect.html and the bare <origin> are both registered as SPA
+    redirect URIs. Pass origins, not the /redirect.html URI. Without it only the baseline checks
+    run (at least one SPA redirect URI and at least one /redirect.html bridge URI).
+
 .EXAMPLE
     ./scripts/Verify-EntraAuth.ps1 -TenantId <guid> -ClientId <appId>
+
+.EXAMPLE
+    ./scripts/Verify-EntraAuth.ps1 -TenantId <guid> -ClientId <appId> -FrontendOrigin https://app.example.net,http://localhost:5173
+    # Also requires the bridge URI and the bare origin to be registered for EACH listed origin.
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string]$TenantId,
     [Parameter(Mandatory = $true)][string]$ClientId,
     [string]$ApiScopeName = 'access_as_user',
-    [string]$AppRoleValue = 'RetailPulse.User'
+    [string]$AppRoleValue = 'RetailPulse.User',
+    [string[]]$FrontendOrigin = @()
 )
 
 Set-StrictMode -Version Latest
@@ -102,9 +118,28 @@ if ($app.appRoles) {
 }
 Test-Check "App role '$AppRoleValue' present and enabled" ($role -and $role.isEnabled)
 
-$spaCount = 0
-if ($app.spa -and $app.spa.redirectUris) { $spaCount = @($app.spa.redirectUris).Count }
-Test-Check 'At least one SPA redirect URI registered' ($spaCount -gt 0)
+# SPA redirect URIs. StrictMode-safe: spa, or spa.redirectUris, may be missing or null.
+$spaUris = @()
+$spaProp = $app.PSObject.Properties['spa']
+if ($spaProp -and $spaProp.Value) {
+    $spaUriProp = $spaProp.Value.PSObject.Properties['redirectUris']
+    if ($spaUriProp -and $spaUriProp.Value) { $spaUris = @($spaUriProp.Value) }
+}
+Test-Check 'At least one SPA redirect URI registered' ($spaUris.Count -gt 0)
+
+# Baseline: MSAL Browser 5 signs in through the /redirect.html bridge page, so that URI must be registered.
+$bridgeUris = @($spaUris | Where-Object { $_ -like '*/redirect.html' })
+$registeredUris = if ($spaUris.Count -gt 0) { $spaUris -join ', ' } else { '(none)' }
+$bridgeHint = "(MSAL Browser 5 redirect-bridge URI <origin>/redirect.html is missing; re-run Setup-EntraAuth.ps1 -FrontendOrigin <origin> -Apply with ALL origins in one run; registered: $registeredUris)"
+Test-Check 'SPA redirect-bridge URI (/redirect.html) registered' ($bridgeUris.Count -gt 0) $bridgeHint
+
+# Optional per-origin exact-match checks: the sign-in bridge URI and the bare post-logout origin.
+$expectedOrigins = @($FrontendOrigin | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | ForEach-Object { $_.Trim().TrimEnd('/') } | Where-Object { $_.Length -gt 0 } | Select-Object -Unique)
+$originHint = '(missing; re-run Setup-EntraAuth.ps1 -FrontendOrigin <origin> -Apply with ALL origins in one run)'
+foreach ($origin in $expectedOrigins) {
+    Test-Check "SPA redirect URI $origin/redirect.html registered (sign-in)" ($spaUris -contains "$origin/redirect.html") $originHint
+    Test-Check "SPA redirect URI $origin registered (post-logout)" ($spaUris -contains $origin) $originHint
+}
 
 # Service principal.
 $spResp = Invoke-GraphGet "$graph/servicePrincipals?`$filter=appId eq '$ClientId'&`$select=id,appId,appRoleAssignmentRequired"
@@ -127,6 +162,6 @@ if ($failures -eq 0) {
     exit 0
 }
 else {
-    Write-Host "$failures check(s) FAILED. Re-run Setup-EntraAuth.ps1 -Apply to reconcile." -ForegroundColor Red
+    Write-Host "$failures check(s) FAILED. Re-run Setup-EntraAuth.ps1 -TenantId $TenantId -ClientId $ClientId -FrontendOrigin <origin>[,<origin>...] -Apply to reconcile (list ALL origins in one run: the redirect URI list is replaced, not merged)." -ForegroundColor Red
     exit 1
 }

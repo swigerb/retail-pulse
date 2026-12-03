@@ -827,7 +827,10 @@ dotnet run -c Release --project tests/RetailPulse.Benchmarks -- baseline
 Writes `tests/RetailPulse.Benchmarks/baselines/hybrid-fast-path-baseline.json`
 with commit SHA, environment identifier, sample count, and p50/p95 in
 nanoseconds. A material regression (>5% p50 or p95 vs the recorded baseline on
-the same environment) is blocking for the hybrid-execution change.
+the same environment) is blocking for the hybrid-execution change. The baselines
+committed under `tests/RetailPulse.Benchmarks/baselines/` were measured on
+.NET 10.0.11 and stay as they are until someone re-baselines on .NET 11 with the
+runner above.
 
 ---
 
@@ -888,7 +891,7 @@ dotnet test tests/RetailPulse.Tests/RetailPulse.Tests.csproj \
 ```
 
 The harness writes a full JSON report to
-`tests/RetailPulse.Tests/bin/{Debug,Release}/net10.0/EvalArtifacts/eval-report-offline.json`
+`tests/RetailPulse.Tests/bin/{Debug,Release}/net11.0/EvalArtifacts/eval-report-offline.json`
 on every run. CI also uploads this file as the `eval-harness-report` artifact.
 
 ### Extend the dataset
@@ -942,7 +945,7 @@ a per-property diff on mismatch.
 **When behavior intentionally changes:**
 
 1. Run the harness locally; the report is written to
-   `tests/RetailPulse.Tests/bin/Debug/net10.0/EvalArtifacts/eval-report-offline.json`.
+   `tests/RetailPulse.Tests/bin/Debug/net11.0/EvalArtifacts/eval-report-offline.json`.
 2. Copy that file over `tests/RetailPulse.Tests/Eval/Data/baseline-v1.json`.
 3. Commit the code change and the refreshed baseline in the same commit so
    `git blame` records the shift.

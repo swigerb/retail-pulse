@@ -12,13 +12,14 @@ public class CachingToolWrapper
     private readonly ILogger<CachingToolWrapper> _logger;
 
     // Tools that should never be cached (side effects)
-    private static readonly HashSet<string> _excludedTools = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly HashSet<string> _excludedTools =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "CreateChart",
         "RequestApproval",
         "AnalyzeShipments",
         "OptimizePlanogram",
-    };
+    ];
 
     public CachingToolWrapper(ToolResultCache cache, ILogger<CachingToolWrapper> logger)
     {

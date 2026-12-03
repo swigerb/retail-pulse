@@ -148,11 +148,13 @@ export function DemoMode({
   const sendRef = useRef(sendPrompt);
   const closeRef = useRef(onClose);
   const prewarmRef = useRef(onPrewarm);
+  /* eslint-disable react-hooks/refs -- callbacks-in-refs pattern documented above, refactor tracked separately */
   navigateRef.current = onNavigate;
   telemetryRef.current = onTelemetry;
   sendRef.current = sendPrompt;
   closeRef.current = onClose;
   prewarmRef.current = onPrewarm;
+  /* eslint-enable react-hooks/refs */
 
   /** Bumped whenever the run jumps, so an in-flight act abandons its remaining work. */
   const runToken = useRef(0);
@@ -163,6 +165,7 @@ export function DemoMode({
 
   useEffect(() => {
     if (open) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- legacy effect-driven state sync, refactor tracked separately
       setIndex(0);
       setPaused(false);
     }

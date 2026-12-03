@@ -144,7 +144,7 @@ internal sealed class AzureContentSafetyEvaluator : IContentSafetyEvaluator
             // Scanning a truncated prefix would have been a hole in the guardrail, so the
             // text is segmented and every segment is analysed. Severity is the maximum
             // across segments: any segment tripping a category trips the whole text.
-            Dictionary<string, int> maxByCategory = new(StringComparer.OrdinalIgnoreCase);
+            Dictionary<string, int> maxByCategory = [with(StringComparer.OrdinalIgnoreCase)];
 
             foreach (string segment in SegmentForAnalysis(text))
             {

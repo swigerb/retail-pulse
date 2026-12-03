@@ -128,4 +128,22 @@ tracked state.
 - All 9 CI checks green at reviewed SHA. Approval scoped to code + offline self-tests; no live endpoint monitor was executed.
 - Kroger implemented on `squad/165-monitor-doc-accuracy`; commit `6a7517f8a026716f3f07e1bffb72dd89a307669a`.
 
+## 2026-12-02T20:15:17-05:00 — .NET 11 upgrade: docs sweep, tests and verification matrix (Publix)
+
+- Wording sweep: current-state ".NET 10" / "net10" references -> .NET 11 in README, docs, test messages and comments. Historical records and measured benchmark baselines (`tests/RetailPulse.Benchmarks/baselines/*.json`, which say ".NET 10.0.11") were deliberately left untouched.
+- Entra docs updated: `docs/authentication-entra.md` (redirect bridge, replace semantics, -ClientId, corrected cutover order, first-deploy checklist) and `docs/deployment-azd.md`.
+- Team text updated .NET 10 -> .NET 11 only in `.squad/team.md`, `.squad/routing.md` and the costco, kroger, scribe and ralph charters.
+- Tests +16: SetupEntraAuthScriptContractTests +8 -> 20; new VerifyEntraAuthScriptContractTests 7; new OpenApiDocumentContractTests 1; new PwshHarness helper. 20 hash-verified temporary mutation checks, all restored.
+- Verification matrix on Windows with SDK 11.0.100 (NOT parent-verified):
+  - `dotnet build RetailPulse.slnx -c Release --no-restore --no-incremental` = 0 warnings / 0 errors (net10 baseline also 0/0).
+  - RetailPulse.Tests Passed 4223 / Failed 0 / Skipped 10 / Total 4233 (baseline 4207 / 0 / 10 / 4217; identical skip set; the 8 [PwshFact] tests ran).
+  - CI filters: chart 96/96, Eval 16/16, ApiClientContract 4/4.
+  - `dotnet format --verify-no-changes` clean (801 files).
+  - `--vulnerable --include-transitive`, `--deprecated` and `--outdated` report nothing for the solution and the 2 standalone projects.
+  - Test-BackendAuthMatrix.ps1 767 tests, 0 failures; Verify-ApimAiGateway.ps1 -SelfTest PASS; Invoke-SyntheticChatMonitor.ps1 -SelfTest 44 ok; gateway-safety-selftest 504 checks, 0 failures; DeployAgent builds 0/0.
+  - Bicep 0.47.16 build of infra/main.bicep: 0 errors (1 pre-existing linter warning at container-apps.bicep(52,24)).
+  - Frontend npm ci + build + lint + vitest 112 files / 1048 tests + provider-matrix 27/0.
+
+Decision notes: .squad/decisions/inbox/publix-dotnet11-verification.md
+
 

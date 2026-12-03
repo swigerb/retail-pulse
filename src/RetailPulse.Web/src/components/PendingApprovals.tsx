@@ -77,6 +77,7 @@ export function PendingApprovals({ pendingCount: externalCount, pendingApprovals
   const [initialCount] = useState(count);
   useEffect(() => {
     if (count > 0 && count > initialCount) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- legacy effect-driven state sync, refactor tracked separately
       setPulsing(true);
       const timer = setTimeout(() => setPulsing(false), 4500);
       return () => clearTimeout(timer);

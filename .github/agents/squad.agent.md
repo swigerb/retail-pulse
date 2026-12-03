@@ -61,7 +61,7 @@ Generated from `.squad/team.md`, `.squad/routing.md`, the casting registry, and 
 | --- | --- | --- | --- |
 | Kroger | Lead | review | .NET architecture, Aspire orchestration, system design, code review, tenant configuration |
 | Chick | Frontend Dev | edit | React, Vite, TypeScript, modern UI/UX, component architecture, dashboard design |
-| Costco | Backend Dev | edit | .NET 10, C# APIs, Azure API Management, AI Gateway pattern, service architecture, tenant services |
+| Costco | Backend Dev | edit | .NET 11, C# APIs, Azure API Management, AI Gateway pattern, service architecture, tenant services |
 | Publix | Tester | review, edit | .NET testing (xUnit), React testing (Vitest/Testing Library), integration tests, edge cases, tenant… |
 
 ### Supported task types

@@ -75,7 +75,7 @@ HEAD_SHA=$(git rev-parse HEAD 2>/dev/null || printf '')
 # analysis for docs- or workflow-only pushes.
 path_touches_dotnet() {
     case "$1" in
-        *.cs|*.csproj|*.props|*.targets|*.slnx|*.sln|*.editorconfig|.editorconfig|global.json|Directory.Build.props|Directory.Packages.props|Directory.Build.targets)
+        *.cs|*.csproj|*.props|*.targets|*.slnx|*.sln|*.editorconfig|.editorconfig|global.json|Directory.Build.props|Directory.Packages.props)
             return 0
             ;;
     esac

@@ -15,8 +15,9 @@ public class McpToolContractTests
     /// Known tool names that clients depend on. Adding new tools is fine;
     /// removing or renaming is a breaking change.
     /// </summary>
-    private static readonly HashSet<string> ExpectedToolNames = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly HashSet<string> ExpectedToolNames =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "GetDepletionStats",
         "GetFieldSentiment",
         "GetHistoricalDemand",
@@ -32,7 +33,7 @@ public class McpToolContractTests
         "GetPromoHistory",
         "GetStorePerformance",
         "GetInventoryLevels"
-    };
+    ];
 
     [Fact]
     public void McpServer_ToolNames_AreStable()
