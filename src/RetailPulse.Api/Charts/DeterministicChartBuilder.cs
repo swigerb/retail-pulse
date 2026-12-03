@@ -526,7 +526,7 @@ internal static class DeterministicChartBuilder
             {
                 pts = [];
                 byBrand[brand] = pts;
-                seenPerBrand[brand] = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                seenPerBrand[brand] = [with(StringComparer.OrdinalIgnoreCase)];
                 order.Add(brand);
             }
 
@@ -602,7 +602,7 @@ internal static class DeterministicChartBuilder
             {
                 points = [];
                 byBrand[brand] = points;
-                seenRegionPerBrand[brand] = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                seenRegionPerBrand[brand] = [with(StringComparer.OrdinalIgnoreCase)];
                 order.Add(brand);
             }
 

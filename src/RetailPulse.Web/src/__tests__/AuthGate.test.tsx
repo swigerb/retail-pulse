@@ -131,7 +131,7 @@ describe('AuthGate → Entra gate (live UX, unchanged)', () => {
     useIsAuthenticated.mockReturnValue(false);
     useMsal.mockReturnValue({
       instance: { loginRedirect, logoutRedirect },
-      inProgress: InteractionStatus.Login,
+      inProgress: InteractionStatus.AcquireToken,
       accounts: [],
     });
     render(wrap(<AuthGate>{child}</AuthGate>));

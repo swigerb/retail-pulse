@@ -249,7 +249,7 @@ cases. Both mutations were removed before the final regression run.
 ### Host-test platform prerequisite
 
 The four `ContentSafetyStartupHostTests` cases are explicitly categorized
-`LinuxOpenSslIntegration`. They require Linux, the .NET 10 SDK/runtime, OpenSSL
+`LinuxOpenSslIntegration`. They require Linux, the .NET 11 SDK/runtime, OpenSSL
 certificate validation honoring `SSL_CERT_FILE`, and available loopback HTTP/TLS
 ports. Run the following from the repository root on Linux (including Linux CI
 or an appropriately configured WSL/Linux container checkout):

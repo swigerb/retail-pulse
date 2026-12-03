@@ -196,3 +196,18 @@ Decisions, entry "Production hardening session — final outcomes"):
 No implementation files were modified by Scribe. No secrets, tokens,
 `.auth/me` payloads, screenshots, or raw azd/deployment output committed to
 tracked state.
+
+### 2026-12-02T20:15:17-05:00 — .NET 11 upgrade: frontend npm refresh and MSAL 5 migration (Chick)
+
+- npm refresh on `src/RetailPulse.Web`: 21 of 28 direct dependencies changed (10 dependencies + 18 devDependencies in total); the newest version the proxy serves is installed everywhere.
+- All 30 `overrides` and 3 exact pins removed; `package.json` now has no `overrides` and no `engines`.
+- Direct changes (spec old -> new): `@azure/msal-browser` ^4.30.0 -> ^5.30.0; `@azure/msal-react` ^3.0.29 -> ^5.8.3; `@microsoft/signalr` ^10.0.11 -> ^11.0.0; `@fluentui/react-components` ^9.74.7 -> ^9.75.3; `@fluentui/react-icons` ^2.0.341 -> ^2.0.347; `react` and `react-dom` ^19.3.0 -> ^19.3.1; `@testing-library/jest-dom` ^6.9.1 -> ^8.0.0; `@testing-library/user-event` ^14.6.7 -> ^14.6.13; `@types/node` 25.9.6 -> ^26.6.10; `@types/react` ^19.3.0 -> ^19.3.3; `@vitejs/plugin-react` ^6.1.1 -> ^6.3.0; `eslint` 10.10.0 -> ^10.15.0; `eslint-plugin-react-refresh` 0.5.6 -> ^0.5.8; `globals` ^17.12.0 -> ^17.14.0; `jsdom` ^29.1.1 -> ^31.0.1; `typescript-eslint` ^8.70.0 -> ^8.74.0; `vite` ^8.3.0 -> ^8.3.8; `vitest` ^4.1.11 -> ^5.1.2.
+- TypeScript: new `@tsc/native` = `npm:typescript@^7.0.2` (7.0.2, provides the tsc build); `typescript` = `npm:@typescript/typescript6@^6.0.2` (wraps `@typescript/old` = TypeScript 6.0.3, because typescript-eslint rejects TS 7).
+- MSAL 5 migration: new `redirect.html`, `src/auth/redirectBridge.ts` and `public/staticwebapp.config.json` (no COOP/COEP headers needed); updated `authConfig.ts`, `msalInstance.ts`, `EntraAuthGate.tsx`, `vite.config.ts`, tsconfigs and `scripts/provider-build-matrix.mjs`; 18 justified `eslint-disable` lines; one real AlertCard fix; `MarginDrivers.geometry.test.tsx` toBeCloseTo precision relaxed 5 -> 3 decimals (jsdom 31 serializes width to 6 significant digits).
+- HELD: recharts 3.8.1 (3.9.0 through 3.11.1 fail `ChartRenderer.acceptance` and `chartAcceptance.matrix`: text appears up to 50 ms after render() but the tests assert synchronously). Re-evaluate when a newer recharts is served or those tests become async-tolerant.
+- Proxy lag: eslint 10.16.0 and recharts 3.11.2-3.11.3 are not served; vite's newest is a prerelease.
+- Lockfile: `package-lock.json` has 516 entries, all canonical npm-registry `resolved` URLs with sha512 integrity; generated in WSL Ubuntu with npm 11.20.0 (the proxy does not serve npm 10.8.2); `npm ci` through the proxy leaves it byte-identical.
+- Gates: build OK; lint 0 problems with `--max-warnings=0`; vitest 112 files / 1048 tests passing (baseline 108 files / 1035 tests); provider-matrix 27 PASS / 0 FAIL.
+- Advisories (gh api, no npm audit): direct dependencies 0, malware 0; whole lockfile only cross-spawn 7.0.6 (GHSA-ghv9-86vm-4v8m, critical but dev-only via eslint, identical at HEAD, patched 7.1.0 not on the proxy yet) and one withdrawn picomatch advisory.
+
+Decision notes: .squad/decisions/inbox/chick-npm-refresh-dotnet11.md (the earlier .squad/decisions/inbox/chick-npm-upgrade-305.md is unchanged and now historical)

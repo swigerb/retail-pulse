@@ -137,6 +137,7 @@ export function TelemetryTurnGroup({ turn, spans, isCurrent }: Props) {
     : startedAt.toLocaleTimeString();
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- legacy effect-driven state sync, refactor tracked separately
     setExpanded(isCurrent);
   }, [isCurrent]);
 

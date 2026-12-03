@@ -468,8 +468,8 @@ public sealed class PlanBroadcastScopingTests : IDisposable
     private sealed class RecordingHub : IHubContext<TelemetryHub>
     {
         public List<SendCall> AllSends { get; } = [];
-        public Dictionary<string, List<SendCall>> GroupSends { get; } = new(StringComparer.Ordinal);
-        public Dictionary<string, List<SendCall>> ClientSends { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, List<SendCall>> GroupSends { get; } = [with(StringComparer.Ordinal)];
+        public Dictionary<string, List<SendCall>> ClientSends { get; } = [with(StringComparer.Ordinal)];
 
         public IHubClients Clients { get; }
         public IGroupManager Groups { get; } = new StubGroupManager();

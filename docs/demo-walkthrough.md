@@ -8,8 +8,8 @@ This guide walks you through presenting Retail Pulse to stakeholders. Total demo
 
 ## Prerequisites
 
-- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
-- [Node.js 20+](https://nodejs.org/)
+- [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0)
+- [Node.js 20.19+, 22.13+, or 24+](https://nodejs.org/) (the frontend tests need 22.22.2+, 24.15+, or 26+)
 - OpenAI API key (or Azure OpenAI endpoint)
 - A modern browser (Edge or Chrome recommended)
 - **For Act 2 (multi-agent delegation):** Foundry Shipment Agent must be enabled (`FoundryAgent:Enabled: true` in configuration)

@@ -2,7 +2,7 @@
 
 This page covers the local setup steps that are not implied by simply cloning
 the repo. The [README](../README.md#quick-start) covers the runtime
-prerequisites (.NET 10 SDK, Node.js 20+, OpenAI credentials); this doc covers
+prerequisites (.NET 11 SDK; Node.js 22.22.2+, 24.15+, or 26+; OpenAI credentials); this doc covers
 the developer ergonomics that keep pull requests healthy.
 
 ## Branching model (dev-first)
@@ -266,5 +266,5 @@ Then `git add` and commit again.
 | Hook did not run | `git config --get core.hooksPath` — must print `.githooks`. Re-run the setup script. |
 | Hook runs but is slow on huge commits | Scoping is already applied; the first invocation warms the analyzer cache. Subsequent commits reuse it. Bypass with `--no-verify` for genuinely oversized commits. |
 | Pre-push takes ~30-40s | Expected — it runs the same whole-solution formatter CI runs. Bypass with `git push --no-verify` for genuinely emergency pushes; CI still enforces. |
-| `dotnet` not on PATH | Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) or bypass with `--no-verify`; CI enforces on push. |
+| `dotnet` not on PATH | Install the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0) or bypass with `--no-verify`; CI enforces on push. |
 | Formatter flags `ENDOFLINE` after a normalization pass | The working tree has real unstaged edits with CRLF. Convert to LF (see above) and re-stage. |

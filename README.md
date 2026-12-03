@@ -6,7 +6,7 @@
 
 > AI-powered brand analytics for retail & consumer goods
 
-[![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
+[![.NET 11](https://img.shields.io/badge/.NET-11-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
 [![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react)](https://react.dev/)
 [![Aspire 17](https://img.shields.io/badge/Aspire-17-6C3BAA)](https://aspire.dev/)
 [![CI](https://github.com/swigerb/retail-pulse/actions/workflows/ci.yml/badge.svg)](https://github.com/swigerb/retail-pulse/actions/workflows/ci.yml)
@@ -53,7 +53,7 @@ https://github.com/user-attachments/assets/7ddea518-926e-4c13-9c4b-62482a7d6675
 
 Retail Pulse is an AI brand-intelligence platform for retail and CPG. Ask a plain-English question about depletion trends, shipment dynamics, or field sentiment; a router hands it to the right specialist agent, which calls live MCP tools and answers with charts built from the returned data.
 
-The backend is .NET 10 on the Microsoft Agent Framework, orchestrated by .NET Aspire. Multi-domain questions run through a plan-first workflow that a reviewer can approve, edit, reject, replan, or send back for clarification. Every LLM call goes through Azure API Management acting as an AI Gateway.
+The backend is .NET 11 on the Microsoft Agent Framework, orchestrated by .NET Aspire. Multi-domain questions run through a plan-first workflow that a reviewer can approve, edit, reject, replan, or send back for clarification. Every LLM call goes through Azure API Management acting as an AI Gateway.
 
 **What makes it different**
 
@@ -65,20 +65,21 @@ The backend is .NET 10 on the Microsoft Agent Framework, orchestrated by .NET As
 
 The reasoning behind each choice is recorded in [`docs/adr/`](docs/adr).
 
-**Built with:** .NET 10, Aspire 17, Microsoft Agent Framework 1.28, Microsoft.Extensions.AI, Model Context Protocol, React 19 + Vite, Azure Container Apps, Azure Static Web Apps, Azure Bot Framework, and Azure API Management.
+**Built with:** .NET 11, Aspire 17, Microsoft Agent Framework 1.28, Microsoft.Extensions.AI, Model Context Protocol, React 19 + Vite, Azure Container Apps, Azure Static Web Apps, Azure Bot Framework, and Azure API Management.
 
 ### Dependency compatibility
 
-The backend remains on .NET 10. ASP.NET Core packages stay on the serviced 10.x
-line, Microsoft.OpenApi stays on 2.x, and the xUnit 2 suite uses the compatible
-4.x Visual Studio adapter without a test-framework migration. MessagePack stays
-on its serviced 2.x line until a separately validated major-version migration.
-Other libraries can use newer
-majors when their published assets support .NET 10.
+The backend targets .NET 11 (SDK 11.0.100 or later). ASP.NET Core packages are on
+the 11.0.x line, Microsoft.OpenApi is on 3.x (ASP.NET Core 11 requires 3.11 or
+newer), and the xUnit 2 suite uses the 4.x Visual Studio adapter without a
+test-framework migration (xunit.v3 is a separate migration). MessagePack is on
+3.x; it is only pulled in transitively (Aspire.Hosting, NBomber) and is not used
+by first-party code. Other libraries use their newest stable major.
 
-`Directory.Build.targets` preserves the telemetry package's intended logging
-generator replacement on .NET 10: only the replaced framework generator is
-removed, and `Microsoft.Gen.Logging` continues generating structured log methods.
+No `Directory.Build.targets` is needed for the logging generators: the
+`Microsoft.Extensions.Telemetry.Abstractions` 11.x package removes the replaced
+framework generator itself, so only `Microsoft.Gen.Logging` generates the
+structured log methods.
 
 The AppHost uses standard `Microsoft.NET.Sdk`, explicit Aspire 17 packages,
 path-based `AddDotnetProject` resources, and the JavaScript hosting integration.
@@ -168,9 +169,9 @@ Retail Pulse is designed for industries using a Three-Tier distribution model (m
 
 ### Prerequisites
 
-- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
+- [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0)
 - [Aspire 17 CLI](https://aspire.dev/get-started/install-cli/) with its runtime bundle
-- [Node.js 20+](https://nodejs.org/) — required for the frontend build. Install frontend dependencies explicitly with the proxy-routed `npm ci` step below. The AppHost launches `npm run dev` for `src/RetailPulse.Web` without implicitly installing packages, preserving the legacy hosting behavior.
+- [Node.js 20.19+, 22.13+, or 24+](https://nodejs.org/) — required for the frontend build and lint; the frontend tests need 22.22.2+, 24.15+, or 26+ (the jsdom 31 floor), and CI runs Node 26. Install frontend dependencies explicitly with the proxy-routed `npm ci` step below. The AppHost launches `npm run dev` for `src/RetailPulse.Web` without implicitly installing packages, preserving the legacy hosting behavior.
 - An **Azure OpenAI endpoint** (or an OpenAI-compatible endpoint). The API requires both `OpenAI:Endpoint` and a valid deployment name (`OpenAI:Deployment`) to start.
 
 ### 1. Clone the repo
@@ -192,7 +193,7 @@ Each pack bundles its tenant model, agent roster (`agents.yaml`), starting tasks
 
 ### 3. Set up Azure OpenAI credentials
 
-The API needs an endpoint + deployment name; the API key falls back to `demo-key` in Development but the endpoint has no fallback and the deployment must resolve non-empty (a missing `OpenAI:Deployment` with a specialist that also has no `model` in `agents.yaml` will fail startup at `AzureOpenAIClient.GetChatClient("")`).
+The API needs an endpoint + deployment name; the API key falls back to `demo-key` in Development but the endpoint has no fallback and the deployment must resolve non-empty (a missing `OpenAI:Deployment` with a specialist that also has no `model` in `agents.yaml` will fail startup at `OpenAiChatClientFactory.CreateChatClient("")`).
 
 ```bash
 dotnet user-secrets set "OpenAI:Endpoint" "<your-azure-openai-or-apim-endpoint>" --project src/RetailPulse.Api
@@ -367,15 +368,15 @@ All brands operate across **6 regions**: Northeast, Southeast, Midwest, Southwes
 | Layer | Technology | Version | Purpose |
 |-------|-----------|---------|---------|
 | **Orchestration** | .NET Aspire | 13.4.6 | Service discovery, health checks, dashboard |
-| **Runtime** | .NET | 10 | Backend services |
+| **Runtime** | .NET | 11 | Backend services |
 | **Agent Framework** | Microsoft Agent Framework (`Microsoft.Agents.AI` + `.Abstractions` + `.OpenAI` + `.Workflows`) | 1.18.0 | `ChatClientAgent` for router/specialists/planner/council + `Microsoft.Agents.AI.Workflows.InProcessExecution` for plan-first orchestration. Contract test `MafPackageVersionContractTests` fails CI on downgrades. |
 | **AI Middleware** | Microsoft.Extensions.AI | 10.9.0 | `IChatClient`, function invocation, OpenTelemetry — preserved end-to-end via `UseProvidedChatClientAsIs = true`. |
 | **Model** | GPT-5.4-mini (via APIM AI Gateway) | — | Reasoning and natural language |
 | **Tools** | Model Context Protocol (MCP) | — | Standardized tool access |
 | **Data** | SQLite (Microsoft.Data.Sqlite) | — | Mutable tenant-seeded metrics store + durable session/plan/approval/audit stores |
-| **Frontend** | React + Vite + TypeScript | 19 / 8 / 6 | Interactive dashboard |
+| **Frontend** | React + Vite + TypeScript | 19 / 8 / 7 | Interactive dashboard |
 | **UI Components** | Fluent UI React | 9.x | Design system |
-| **Real-time** | SignalR | 10.x | Live telemetry streaming |
+| **Real-time** | SignalR | 11.x | Live telemetry streaming |
 | **Foundry-hosted agents** | Azure AI Foundry Agent Service (optional) | — | Bespoke shipment specialist when `FoundryAgent:Enabled=true`. Foundry IQ knowledge is a separate opt-in provider. |
 | **Observability** | OpenTelemetry + Aspire Dashboard | — | Distributed traces, metrics, logs |
 | **Monitoring** | Azure Application Insights | — | Production telemetry and traces |
@@ -550,7 +551,7 @@ The CI pipeline runs on every push and PR to `main`:
 
 | Job | What it does |
 |-----|-------------|
-| **build** | Restore, build, test (.NET 10) with coverage |
+| **build** | Restore, build, test (.NET 11) with coverage |
 | **frontend** | `npm ci` (from the committed lockfile, via the internal package feed proxy), build, ESLint (zero warnings), vitest |
 | **security** | Check for vulnerable NuGet packages |
 | **provider-matrix** | Auth provider matrix: `npm ci` + frontend build/meta gate, and the backend Security + Deployment suites emitted to TRX with a conservative count gate (`scripts/Test-BackendAuthMatrix.ps1`) |

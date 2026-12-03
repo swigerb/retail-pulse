@@ -54,7 +54,7 @@ Write-Host "[1/6] Checking prerequisites..." -ForegroundColor Yellow
 
 $dotnetVersion = dotnet --version 2>$null
 if (-not $dotnetVersion) {
-    Write-Error ".NET SDK not found. Install from https://dotnet.microsoft.com/download/dotnet/10.0"
+    Write-Error ".NET SDK not found. Install from https://dotnet.microsoft.com/download/dotnet/11.0"
     exit 1
 }
 Write-Host "  .NET SDK: $dotnetVersion" -ForegroundColor Green

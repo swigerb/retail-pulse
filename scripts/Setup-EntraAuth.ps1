@@ -14,7 +14,9 @@
         non-interactively for headless acceptance sweeps against the deployed API.
       * App role (default: RetailPulse.User) required for API/hub authorization.
       * Service principal with appRoleAssignmentRequired = true (assignment required).
-      * SPA + Web redirect URIs derived from -FrontendOrigin (and -RedirectUri).
+      * SPA + Web redirect URIs derived from -FrontendOrigin (and -RedirectUri). Each origin
+        registers BOTH the bare origin (the post-logout redirect URI) and <origin>/redirect.html
+        (the MSAL Browser 5 redirect-bridge page, the sign-in redirect URI).
       * An app-role assignment for the operator (or -AssignUserUpn) so they can sign in.
 
     The script is IDEMPOTENT: re-running with the SAME explicit -ClientId / -AppObjectId
@@ -62,12 +64,21 @@
     and identifier-URI checks still apply. Use only after confirming you targeted the right app.
 
 .PARAMETER FrontendOrigin
-    Origin(s) of the deployed SPA (e.g. https://white-sea-123.azurestaticapps.net).
-    Redirect URIs are the bare origin. May be passed multiple times.
+    Origin(s) of the deployed SPA (e.g. https://white-sea-123.azurestaticapps.net). Each origin
+    registers BOTH the bare origin (post-logout redirect) and <origin>/redirect.html (the MSAL
+    Browser 5 redirect-bridge page used for sign-in); without both, sign-in or sign-out fails
+    (AADSTS50011 for a missing redirect URI). Pass several origins as a comma-separated list
+    (-FrontendOrigin https://app.example.net,http://localhost:5173); repeating the parameter is
+    a PowerShell error. REPLACE SEMANTICS: when any desired URI is missing from the registration,
+    the whole SPA + Web redirect URI list is REPLACED (not merged) by the desired list, so pass
+    EVERY origin you want registered (including http://localhost:5173) in the same run.
 
 .PARAMETER RedirectUri
-    Extra explicit redirect URIs to register (e.g. http://localhost:5173 for local
-    dev). Combined with the -FrontendOrigin values.
+    Extra explicit redirect URIs to register (e.g. http://localhost:5173 for local dev).
+    Combined with the -FrontendOrigin values and handled the same way: each value registers its
+    bare origin and <origin>/redirect.html. An explicit <origin>/redirect.html value is accepted
+    and normalized to that same pair (never <origin>/redirect.html/redirect.html). The same
+    REPLACE SEMANTICS apply: list every origin you want registered in one run.
 
 .PARAMETER ApiScopeName
     Delegated scope name exposed by the API. Default: access_as_user.
@@ -90,12 +101,20 @@
     Perform the writes. Omit for a read-only preview (the default).
 
 .EXAMPLE
-    ./scripts/Setup-EntraAuth.ps1 -TenantId <guid> -FrontendOrigin https://app.example.net
+    ./scripts/Setup-EntraAuth.ps1 -TenantId <guid> -FrontendOrigin https://app.example.net,http://localhost:5173
+    # Plans the bare origin and <origin>/redirect.html for each origin.
     # Preview only — shows the plan, changes nothing.
 
 .EXAMPLE
     ./scripts/Setup-EntraAuth.ps1 -TenantId <guid> -FrontendOrigin https://app.example.net -RedirectUri http://localhost:5173 -Apply
     # Provisions / reconciles the registration and grants the caller the app role.
+    # Registers https://app.example.net, https://app.example.net/redirect.html,
+    # http://localhost:5173 and http://localhost:5173/redirect.html.
+
+.EXAMPLE
+    ./scripts/Setup-EntraAuth.ps1 -TenantId <guid> -ClientId <appId> -FrontendOrigin https://app.example.net,http://localhost:5173 -Apply
+    # Reconciles an EXISTING app in place (needs -ClientId). Run it BEFORE deploying a SPA build
+    # that uses MSAL Browser 5, so <origin>/redirect.html is registered next to the bare origins.
 
 .NOTES
     Requires: Azure CLI (az) logged in as a user who can create app registrations
@@ -307,12 +326,29 @@ if (-not $Apply) {
     Write-Host "`nPREVIEW MODE — no changes will be made. Re-run with -Apply to provision." -ForegroundColor Magenta
 }
 
-# Assemble redirect URIs (trim trailing slashes; de-dupe).
-$redirects = @()
-foreach ($u in @($FrontendOrigin + $RedirectUri)) {
-    if (-not [string]::IsNullOrWhiteSpace($u)) { $redirects += $u.TrimEnd('/') }
+# Expands every origin into the two SPA redirect URIs the MSAL Browser 5 SPA needs: the bare origin
+# (post-logout redirect) and the origin plus /redirect.html (the sign-in redirect-bridge page).
+# Pure helper: reads no script state and returns only the URIs. An explicit /redirect.html input
+# is reduced to its origin first, so it never yields a doubled /redirect.html/redirect.html.
+function Get-SpaRedirectUris {
+    param([string[]]$Uri = @())
+    $bridge = '/redirect.html'
+    $result = @()
+    foreach ($u in @($Uri)) {
+        if ([string]::IsNullOrWhiteSpace($u)) { continue }
+        $origin = $u.Trim().TrimEnd('/')
+        if ($origin.EndsWith($bridge, [System.StringComparison]::OrdinalIgnoreCase)) {
+            $origin = $origin.Substring(0, $origin.Length - $bridge.Length).TrimEnd('/')
+        }
+        if ($origin.Length -eq 0) { continue }
+        $result += $origin
+        $result += $origin + $bridge
+    }
+    $result | Select-Object -Unique
 }
-$redirects = @($redirects | Select-Object -Unique)
+
+# Assemble redirect URIs: each origin registers the bare origin AND its /redirect.html bridge URI (de-duped).
+$redirects = @(Get-SpaRedirectUris -Uri @($FrontendOrigin + $RedirectUri))
 if ($redirects.Count -eq 0) {
     Write-Warning 'No -FrontendOrigin / -RedirectUri supplied. SPA redirect URIs will be left unset.'
 }
@@ -590,7 +626,9 @@ Write-Host "  azd env set RETAIL_PULSE_ENTRA_CLIENT_ID $resolvedClientId"
 Write-Host "  azd env set RETAIL_PULSE_ENTRA_API_SCOPE $ApiScopeName"
 Write-Host "  azd env set RETAIL_PULSE_ENTRA_AUDIENCE $audience"
 Write-Host ''
-Write-Host "Then verify with: ./scripts/Verify-EntraAuth.ps1 -TenantId $TenantId -ClientId $resolvedClientId" -ForegroundColor Cyan
+$verifyOrigins = @($redirects | Where-Object { $_ -notlike '*/redirect.html' })
+$verifyOriginArg = if ($verifyOrigins.Count -gt 0) { $verifyOrigins -join ',' } else { '<origin>[,<origin>...]' }
+Write-Host "Then verify with: ./scripts/Verify-EntraAuth.ps1 -TenantId $TenantId -ClientId $resolvedClientId -FrontendOrigin $verifyOriginArg" -ForegroundColor Cyan
 if (-not $Apply) {
     Write-Host "`nPreview complete. Re-run with -Apply to make these changes." -ForegroundColor Magenta
 }

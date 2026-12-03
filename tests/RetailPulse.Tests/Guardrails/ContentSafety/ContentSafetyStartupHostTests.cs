@@ -348,7 +348,7 @@ public sealed class LinuxOpenSslTheoryAttribute : TheoryAttribute
         {
             Skip = "Linux/OpenSSL integration test: the child process requires SSL_CERT_FILE PEM trust. " +
                 "Windows Schannel and macOS native trust do not use this fixture's per-process trust file. " +
-                "Run ContentSafetyStartupHostTests on Linux (.NET 10), as required by the Linux CI job.";
+                "Run ContentSafetyStartupHostTests on Linux (.NET 11), as required by the Linux CI job.";
         }
     }
 }

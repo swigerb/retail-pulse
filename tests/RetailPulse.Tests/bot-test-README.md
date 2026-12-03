@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- .NET 10 SDK
+- .NET 11 SDK
 - [VS Code REST Client](https://marketplace.visualstudio.com/items?itemName=humao.rest-client) extension **or** JetBrains HTTP Client (built-in)
 
 ## No App Registration Required

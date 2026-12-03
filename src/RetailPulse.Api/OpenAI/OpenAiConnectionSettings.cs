@@ -1,6 +1,3 @@
-using System.ClientModel;
-using Azure.AI.OpenAI;
-using Azure.Identity;
 using Microsoft.Extensions.Hosting;
 
 namespace RetailPulse.Api.OpenAI;
@@ -105,20 +102,6 @@ internal sealed class OpenAiConnectionSettings
         return apiKey;
     }
 
-    public AzureOpenAIClient CreateClient(AzureOpenAIClientOptions options) =>
-        AuthenticationMode switch
-        {
-            OpenAiAuthenticationMode.ManagedIdentity => new AzureOpenAIClient(
-                new Uri(Endpoint),
-                new DefaultAzureCredential(),
-                options),
-            OpenAiAuthenticationMode.ApiKey => new AzureOpenAIClient(
-                new Uri(Endpoint),
-                new ApiKeyCredential(ApiKey!),
-                options),
-            _ => throw new InvalidOperationException($"Unsupported OpenAI authentication mode '{AuthenticationMode}'.")
-        };
-
     private static string? TrimToNull(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
@@ -139,7 +122,7 @@ internal sealed class OpenAiConnectionSettings
                 $"Configuration value 'OpenAI:Endpoint' ('{endpoint}') must be an absolute http(s) URL.");
         }
 
-        // Doubled `/openai/openai` — the P0 incident #55 shape. `AzureOpenAIClient`
+        // Doubled `/openai/openai` — the P0 incident #55 shape. `OpenAiChatClientFactory`
         // appends `/openai/deployments/...` itself, so an endpoint that already ends
         // in `/openai` produces a doubled segment at request time and 404s from APIM
         // with `OperationNotFound`. Refuse it regardless of environment or escape
@@ -149,7 +132,7 @@ internal sealed class OpenAiConnectionSettings
             || path.EndsWith("/openai", StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException(
-                $"Configuration value 'OpenAI:Endpoint' ('{endpoint}') ends in '/openai' — the Azure OpenAI SDK independently appends '/openai/deployments/...' to whatever endpoint it is given, so this produces a doubled '/openai/openai' segment at request time (regression of incident #55). Point 'OpenAI:Endpoint' at the APIM inference API base (e.g. 'https://<apim>.azure-api.net/inference') and let the SDK append the '/openai' suffix.");
+                $"Configuration value 'OpenAI:Endpoint' ('{endpoint}') ends in '/openai' — the chat client independently appends '/openai/deployments/...' to whatever endpoint it is given, so this produces a doubled '/openai/openai' segment at request time (regression of incident #55). Point 'OpenAI:Endpoint' at the APIM inference API base (e.g. 'https://<apim>.azure-api.net/inference') and let the client append the '/openai' suffix.");
         }
 
         bool isDirectAzureOpenAiHost = IsDirectAzureOpenAiHost(uri.Host);

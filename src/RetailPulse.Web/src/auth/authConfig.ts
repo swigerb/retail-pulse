@@ -32,6 +32,13 @@ export interface ResolvedAuthConfig {
 const DEFAULT_INSTANCE = 'https://login.microsoftonline.com/';
 const DEFAULT_API_SCOPE = 'access_as_user';
 
+/**
+ * Same-origin MSAL redirect-bridge page (`redirect.html` → `src/auth/redirectBridge.ts`). MSAL 5
+ * routes every interaction (redirect, popup and silent iframe) through it, so it is the `redirectUri`
+ * and `<origin>/redirect.html` must be registered as an SPA redirect URI on the Entra app.
+ */
+export const REDIRECT_BRIDGE_PATH = '/redirect.html';
+
 function trimTrailingSlashes(value: string): string {
   return value.replace(/\/+$/, '');
 }
@@ -58,14 +65,12 @@ export function buildAuthConfig(
     auth: {
       clientId,
       authority: `${instance}/${tenantId}`,
-      redirectUri: origin,
+      redirectUri: `${origin}${REDIRECT_BRIDGE_PATH}`,
       postLogoutRedirectUri: origin,
-      navigateToLoginRequestUrl: true,
     },
     cache: {
       // sessionStorage keeps tokens out of long-lived localStorage; cleared on tab close.
       cacheLocation: 'sessionStorage',
-      storeAuthStateInCookie: false,
     },
     system: {
       loggerOptions: {

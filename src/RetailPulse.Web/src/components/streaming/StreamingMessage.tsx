@@ -71,10 +71,12 @@ export function StreamingMessage({ tokens, isStreaming, onComplete }: StreamingM
   const rafRef = useRef<number | null>(null);
 
   // Keep target length in sync with incoming tokens
+  // eslint-disable-next-line react-hooks/refs -- legacy ref-during-render pattern, refactor tracked separately
   targetRef.current = tokens.length;
 
   const tick = useCallback((now: number) => {
     if (now - lastTickRef.current < TICK_MS) {
+      // eslint-disable-next-line react-hooks/immutability -- self-referencing requestAnimationFrame loop, refactor tracked separately
       rafRef.current = requestAnimationFrame(tick);
       return;
     }

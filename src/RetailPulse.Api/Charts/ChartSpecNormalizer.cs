@@ -22,10 +22,11 @@ namespace RetailPulse.Api.Charts;
 /// </summary>
 internal static class ChartSpecNormalizer
 {
-    private static readonly HashSet<string> _knownChartTypes = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly HashSet<string> _knownChartTypes =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "line", "bar", "groupedBar", "stackedBar", "horizontalBar", "pie", "donut", "gauge", "table",
-    };
+    ];
 
     private static readonly string[] _pointXKeys = ["x", "label", "name", "category"];
     private static readonly string[] _pointYKeys = ["y", "value", "count"];

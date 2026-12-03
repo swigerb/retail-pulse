@@ -15,9 +15,11 @@ import { describe, it, expect } from 'vitest';
  * by marking `@azure/msal-browser` as a peer edge; the MSAL peer marker is a reliable signal
  * that the lockfile was regenerated on Windows and is no longer cross-platform.
  *
- * Note: rolldown >= 1.2.x no longer ships the `@rolldown/binding-wasm32-wasi` optional
- * binding, so `@napi-rs/wasm-runtime` and its `@emnapi/*` peers are no longer pulled into
- * the tree. The previous `@emnapi/*` cross-platform guard has been retired accordingly.
+ * Note: rolldown 1.2.19 ships the `@rolldown/binding-wasm32-wasi` optional binding again,
+ * so `@napi-rs/wasm-runtime` and the `@emnapi/*` packages (exactly `2.0.0-beta.2` for
+ * core/runtime, required exactly by the binding) are in the lockfile as dev + optional
+ * entries that are only installed on wasm32. No dedicated `@emnapi/*` guard is needed:
+ * the lockfile-wide sha512 and canonical-URL assertions below already cover them.
  */
 
 const here = dirname(fileURLToPath(import.meta.url));

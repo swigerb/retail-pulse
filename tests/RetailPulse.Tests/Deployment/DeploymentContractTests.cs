@@ -60,16 +60,20 @@ public partial class DeploymentContractTests
         YamlNode? hook = GetChild(hooks, hookName);
         hook.Should().NotBeNull($"azure.yaml hooks must declare '{hookName}'");
         var hookMap = (YamlMappingNode)hook;
+        GetChild(hookMap, "continueOnError").Should().BeNull(
+            "platform-specific hooks cannot mix shared execution settings with both platform variants");
 
         var windows = (YamlMappingNode?)GetChild(hookMap, "windows");
         windows.Should().NotBeNull($"'{hookName}' must have a windows variant");
         Scalar(windows, "shell").Should().Be("pwsh", $"'{hookName}' windows variant must run under pwsh");
         Scalar(windows, "run").Should().Be(windowsRun);
+        Scalar(windows, "continueOnError").Should().Be("false", $"'{hookName}' must fail closed on Windows");
 
         var posix = (YamlMappingNode?)GetChild(hookMap, "posix");
         posix.Should().NotBeNull($"'{hookName}' must have a posix variant");
         Scalar(posix, "shell").Should().Be("sh", $"'{hookName}' posix variant must run under sh");
         Scalar(posix, "run").Should().Be(posixRun);
+        Scalar(posix, "continueOnError").Should().Be("false", $"'{hookName}' must fail closed on POSIX");
     }
 
     // ── Hook scripts exist, are cross-platform, and do the right work ────────
@@ -338,10 +342,10 @@ public partial class DeploymentContractTests
     {
         // Root cause of the 2026-08-11 production incident: the APIM API's registered
         // path is '{inferenceApiPath}/openai' (so its OpenAPI import matches AOAI's real
-        // '/openai/deployments/...' route shape), but Azure.AI.OpenAI's AzureOpenAIClient
+        // '/openai/deployments/...' route shape), but the chat client (OpenAiChatClientFactory)
         // itself appends '/openai/deployments/{id}/...' to whatever endpoint it is given.
         // If `inferenceEndpoint` echoed the API's full registered path (including the
-        // trailing '/openai'), the SDK would double it up into
+        // trailing '/openai'), the client would double it up into
         // '.../inference/openai/openai/deployments/...', which APIM rejects as 404
         // OperationNotFound before any agent/tool execution starts. The output must use
         // only the base `inferenceApiPath` (e.g. '.../inference'), never
@@ -352,11 +356,11 @@ public partial class DeploymentContractTests
         apimApi.Should().Contain(
             "output inferenceEndpoint string = '${apim.properties.gatewayUrl}/${inferenceApiPath}'",
             "inferenceEndpoint must be built from the base inferenceApiPath param, not api.properties.path, " +
-            "so the AzureOpenAIClient's own '/openai/deployments/...' suffix does not get doubled");
+            "so the chat client's own '/openai/deployments/...' suffix does not get doubled");
         apimApi.Should().NotMatchRegex(
             @"output\s+inferenceEndpoint\s+string\s*=\s*'\$\{apim\.properties\.gatewayUrl\}/\$\{api\.properties\.path\}'",
             "inferenceEndpoint must not be derived from api.properties.path (that path already ends in " +
-            "'/openai', which combined with the SDK's own suffix produces a double '/openai/openai/' segment)");
+            "'/openai', which combined with the chat client's own suffix produces a double '/openai/openai/' segment)");
     }
 
     [Fact]

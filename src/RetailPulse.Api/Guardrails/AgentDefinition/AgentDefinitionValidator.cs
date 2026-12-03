@@ -29,13 +29,14 @@ namespace RetailPulse.Api.Guardrails.AgentDefinition;
 /// </remarks>
 public sealed class AgentDefinitionValidator
 {
-    private static readonly HashSet<string> _validRoles = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly HashSet<string> _validRoles =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "specialist",
         "orchestration",
         "router",
         "bespoke",
-    };
+    ];
 
     private readonly GuardrailsConfig _guardrails;
     private readonly JailbreakDetector _jailbreak;

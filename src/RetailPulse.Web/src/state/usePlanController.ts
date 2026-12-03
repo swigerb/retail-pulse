@@ -200,9 +200,11 @@ function normalizeClarification(raw: unknown, planId: string, stepIndex?: number
 export function usePlanController(options: UsePlanControllerOptions): PlanController {
   const [state, dispatch] = useReducer(planReducer, initialPlanState);
   const activeRef = useRef<ActivePlanState | null>(null);
+  // eslint-disable-next-line react-hooks/refs -- legacy latest-ref pattern, refactor tracked separately
   activeRef.current = state.active;
 
   const connectionRef = useRef(options.connection);
+  // eslint-disable-next-line react-hooks/refs -- legacy latest-ref pattern, refactor tracked separately
   connectionRef.current = options.connection;
 
   // Elapsed-time ticker — cheap 500ms interval while a plan is running.

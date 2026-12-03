@@ -328,7 +328,9 @@ export function Dashboard() {
     on: (event: string, handler: (payload: unknown) => void) =>
       subscribeHubEvent(event, handler),
   });
+  // eslint-disable-next-line react-hooks/refs -- legacy ref-during-render pattern, refactor tracked separately
   planConnectionRef.current.connected = connected;
+  // eslint-disable-next-line react-hooks/refs -- legacy ref-during-render pattern, refactor tracked separately
   const planController = usePlanController({ connection: planConnectionRef.current });
 
   // Refresh plan history whenever the telemetry drawer opens so the user

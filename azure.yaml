@@ -25,18 +25,20 @@ hooks:
     windows:
       shell: pwsh
       run: ./azd-hooks/preprovision.ps1
+      continueOnError: false
     posix:
       shell: sh
       run: ./azd-hooks/preprovision.sh
-    continueOnError: false
+      continueOnError: false
   postprovision:
     windows:
       shell: pwsh
       run: ./azd-hooks/postprovision.ps1
+      continueOnError: false
     posix:
       shell: sh
       run: ./azd-hooks/postprovision.sh
-    continueOnError: false
+      continueOnError: false
   predeploy:
     windows:
       shell: pwsh
@@ -45,7 +47,8 @@ hooks:
       # writer race that caused intermittent publish failures during the
       # issue #67 P0 incident. See azd-hooks/predeploy.ps1 for the full writeup.
       run: ./azd-hooks/predeploy.ps1
+      continueOnError: false
     posix:
       shell: sh
       run: ./azd-hooks/predeploy.sh
-    continueOnError: false
+      continueOnError: false

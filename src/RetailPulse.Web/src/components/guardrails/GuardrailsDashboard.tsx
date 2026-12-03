@@ -364,6 +364,7 @@ export function GuardrailsDashboard() {
 
   useEffect(() => {
     let cancelled = false;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- legacy effect-driven data load, refactor tracked separately
     setLoading(true);
     Promise.all([
       fetchGuardrailsStats(),

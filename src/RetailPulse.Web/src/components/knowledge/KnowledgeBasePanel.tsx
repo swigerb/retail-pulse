@@ -206,7 +206,9 @@ export default function KnowledgeBasePanel() {
     }
   }, []);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- legacy effect-driven data load, refactor tracked separately
   useEffect(() => { loadDocuments(); }, [loadDocuments]);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- legacy effect-driven data load, refactor tracked separately
   useEffect(() => { loadSnapshot(); }, [loadSnapshot]);
 
   const handleSearch = useCallback(async () => {

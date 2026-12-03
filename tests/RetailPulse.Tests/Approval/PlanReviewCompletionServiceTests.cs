@@ -462,12 +462,12 @@ public sealed class PlanReviewCompletionServiceTests : IDisposable
 
     internal sealed class InMemoryPlanStore : IPlanStore
     {
-        private readonly Dictionary<string, Dictionary<string, (PlanWrite Create, PlanStatusUpdate? Status, Dictionary<string, PlanStepUpdate> Steps)>> _bySub = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, Dictionary<string, (PlanWrite Create, PlanStatusUpdate? Status, Dictionary<string, PlanStepUpdate> Steps)>> _bySub = [with(StringComparer.Ordinal)];
         public Task CreatePlanAsync(PlanWrite plan, CancellationToken ct = default)
         {
             if (!_bySub.TryGetValue(plan.Subject, out Dictionary<string, (PlanWrite Create, PlanStatusUpdate? Status, Dictionary<string, PlanStepUpdate> Steps)>? bucket))
             {
-                bucket = new(StringComparer.Ordinal);
+                bucket = [with(StringComparer.Ordinal)];
                 _bySub[plan.Subject] = bucket;
             }
 
@@ -476,7 +476,7 @@ public sealed class PlanReviewCompletionServiceTests : IDisposable
             // synthesized as a PlanStepUpdate carrying its initial Status
             // (typically Pending) so downstream reads reflect the actual
             // starting state, not an empty history.
-            Dictionary<string, PlanStepUpdate> steps = new(StringComparer.Ordinal);
+            Dictionary<string, PlanStepUpdate> steps = [with(StringComparer.Ordinal)];
             foreach (PlanStepWrite step in plan.Steps)
             {
                 steps[step.StepId] = new PlanStepUpdate
