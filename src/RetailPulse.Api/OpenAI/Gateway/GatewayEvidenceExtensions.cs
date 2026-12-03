@@ -1,5 +1,4 @@
 using System.ClientModel.Primitives;
-using Azure.AI.OpenAI;
 using Microsoft.AspNetCore.Http.HttpResults;
 using RetailPulse.Contracts;
 
@@ -8,7 +7,8 @@ namespace RetailPulse.Api.OpenAI.Gateway;
 public static class GatewayEvidenceExtensions
 {
     /// <summary>Registers the capture policy per-try so retried attempts are each recorded.</summary>
-    public static AzureOpenAIClientOptions AddGatewayEvidence(this AzureOpenAIClientOptions options, GatewayMode mode)
+    public static TOptions AddGatewayEvidence<TOptions>(this TOptions options, GatewayMode mode)
+        where TOptions : ClientPipelineOptions
     {
         options.AddPolicy(new GatewayEvidencePolicy(mode), PipelinePosition.PerTry);
         return options;

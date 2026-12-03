@@ -225,13 +225,13 @@ public sealed class PlanEndpointsAuthorizationTests
     {
         // subject -> planId -> row
         private readonly Dictionary<string, Dictionary<string, PlanRow>> _byOwner
-            = new(StringComparer.Ordinal);
+            = [with(StringComparer.Ordinal)];
 
         public void Seed(PlanSummaryDto summary, string ownerSubject)
         {
             if (!_byOwner.TryGetValue(ownerSubject, out Dictionary<string, PlanRow>? bucket))
             {
-                bucket = new Dictionary<string, PlanRow>(StringComparer.Ordinal);
+                bucket = [with(StringComparer.Ordinal)];
                 _byOwner[ownerSubject] = bucket;
             }
 

@@ -224,13 +224,13 @@ public sealed class PlanReviewEditInjectionTests
     private sealed class InMemoryPlanStore : IPlanStore
     {
         private readonly Dictionary<string, Dictionary<string, PlanDetailDto>> _byOwner
-            = new(StringComparer.Ordinal);
+            = [with(StringComparer.Ordinal)];
 
         public void Seed(string planId, string subject)
         {
             if (!_byOwner.TryGetValue(subject, out Dictionary<string, PlanDetailDto>? bucket))
             {
-                bucket = new(StringComparer.Ordinal);
+                bucket = [with(StringComparer.Ordinal)];
                 _byOwner[subject] = bucket;
             }
             bucket[planId] = new PlanDetailDto(

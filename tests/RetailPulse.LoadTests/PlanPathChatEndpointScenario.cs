@@ -44,7 +44,7 @@ public class PlanPathChatEndpointScenario
                     .WithHeader("Content-Type", "application/json")
                     .WithBody(new StringContent(chatPayload, Encoding.UTF8, "application/json"));
 
-                Response<HttpResponseMessage> response = await Http.Send(httpClient, request);
+                Response<HttpResponseMessage> response = await httpClient.SendRequest(request);
                 return response;
             })
             .WithoutWarmUp()

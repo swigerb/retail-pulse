@@ -8,12 +8,12 @@
 |-------|-----------|---------|
 | Framework | React | 19.x |
 | Build | Vite | 8.x |
-| Language | TypeScript | 6.x |
+| Language | TypeScript | 7.x (compiler), 6.x (ESLint parser) |
 | UI Kit | Fluent UI v9 (`teamsDarkTheme`) | 9.73+ |
 | Charts | Recharts | 3.8+ |
-| Real-time | SignalR (`@microsoft/signalr`) | 10.x |
+| Real-time | SignalR (`@microsoft/signalr`) | 11.x |
 | Markdown | ReactMarkdown + remark-gfm | 10.x |
-| Testing | Vitest + Testing Library | 4.x |
+| Testing | Vitest + Testing Library | 5.x |
 
 ## Architecture
 

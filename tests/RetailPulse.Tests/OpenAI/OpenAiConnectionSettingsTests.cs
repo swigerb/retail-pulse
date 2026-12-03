@@ -197,7 +197,7 @@ public class OpenAiConnectionSettingsTests
     // ── Ordering guarantees ─────────────────────────────────────────────────
     // The AI Gateway invariant MUST be evaluated before any auth-mode branch
     // (ManagedIdentity vs ApiKey vs DevelopmentFallback). Otherwise a bad
-    // endpoint escapes into `AzureOpenAIClient` construction and blows up at
+    // endpoint escapes into chat-client construction and blows up at
     // request time instead of startup. These tests pin the ordering directly:
     // even the configurations that would normally succeed on the auth branch
     // must still fail on the invariant when the endpoint is bad.

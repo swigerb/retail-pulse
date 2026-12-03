@@ -147,6 +147,7 @@ export function ApprovalCard({ approval, onResolved }: ApprovalCardProps) {
     const end = new Date(approval.timeoutAt).getTime();
     const now = Date.now();
     if (now >= end) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- legacy effect-driven state sync, refactor tracked separately
       setLocalStatus('timed_out');
       onResolved?.(approval.id, 'timed_out');
       return;
@@ -160,6 +161,7 @@ export function ApprovalCard({ approval, onResolved }: ApprovalCardProps) {
 
   // Sync external status changes
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- legacy effect-driven state sync, refactor tracked separately
     setLocalStatus(approval.status);
   }, [approval.status]);
 

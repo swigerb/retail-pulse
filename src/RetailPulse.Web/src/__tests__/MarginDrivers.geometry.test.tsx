@@ -43,8 +43,9 @@ describe('MarginDrivers bar geometry', () => {
 
   it('scales the remaining drivers proportionally against that maximum', () => {
     const widths = barWidths(DRIVERS);
-    // 2.1 / 3.4 of the half-track.
-    expect(Math.min(...widths)).toBeCloseTo((2.1 / 3.4) * 50, 5);
+    // 2.1 / 3.4 of the half-track. jsdom 31 serializes `style.width` like browsers do (6 significant
+    // digits, so 30.8824%), hence the 3-decimal tolerance instead of the earlier 5-decimal one.
+    expect(Math.min(...widths)).toBeCloseTo((2.1 / 3.4) * 50, 3);
   });
 
   it('still bounds the bars when every driver has the same impact', () => {

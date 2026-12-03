@@ -170,7 +170,7 @@ public sealed partial class ApimGatewayContractTests
     [Fact]
     public void ApimOpenAiApi_InferenceEndpointOutput_DoesNotDoubleAppendOpenAiSegment()
     {
-        // The exact regression from incident #55: `AzureOpenAIClient` appends
+        // The exact regression from incident #55: the chat client (`OpenAiChatClientFactory`) appends
         // `/openai/deployments/...` itself, so `inferenceEndpoint` must NOT end
         // in `/openai` — derive from the base path param instead of the
         // API's registered `path` (which includes `/openai` for the OpenAPI import).

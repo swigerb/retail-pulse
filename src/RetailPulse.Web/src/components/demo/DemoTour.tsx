@@ -219,6 +219,7 @@ export function DemoTour({ open, onClose, onNavigate, onTelemetry }: DemoTourPro
   // Restart from the beginning each time the tour is opened. Resuming mid-tour would be
   // surprising when the button is pressed in front of an audience.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- legacy effect-driven state sync, refactor tracked separately
     if (open) setIndex(0);
   }, [open]);
 
@@ -285,7 +286,11 @@ export function DemoTour({ open, onClose, onNavigate, onTelemetry }: DemoTourPro
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { onClose(); return; }
-      if (e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); isLast ? onClose() : next(); }
+      if (e.key === 'ArrowRight' || e.key === 'Enter') {
+        e.preventDefault();
+        if (isLast) onClose();
+        else next();
+      }
       if (e.key === 'ArrowLeft') { e.preventDefault(); back(); }
     };
 

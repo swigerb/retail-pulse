@@ -51,11 +51,11 @@ public sealed class ToolResultBudgetOptions
     /// <c>ChartSpec</c>). These are never compacted or truncated.
     /// </summary>
     public HashSet<string> ExemptTools { get; set; } =
-        new(StringComparer.OrdinalIgnoreCase) { "CreateChart" };
+        [with(StringComparer.OrdinalIgnoreCase), "CreateChart"];
 
     /// <summary>Optional per-tool overrides of <see cref="MaxResultChars"/>.</summary>
     public Dictionary<string, int> PerToolMaxResultChars { get; set; } =
-        new(StringComparer.OrdinalIgnoreCase);
+        [with(StringComparer.OrdinalIgnoreCase)];
 
     public int EstimateTokens(int chars) =>
         (int)Math.Ceiling(chars / (double)Math.Max(1, CharsPerToken));

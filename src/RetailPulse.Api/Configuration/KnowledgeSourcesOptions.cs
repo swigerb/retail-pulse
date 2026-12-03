@@ -38,7 +38,7 @@ public sealed class KnowledgeSourcesOptions
     /// binding name is not silently mismatched by a capitalization drift.
     /// </summary>
     public Dictionary<string, KnowledgeSourceDefinition> Named { get; set; }
-        = new(StringComparer.OrdinalIgnoreCase);
+        = [with(StringComparer.OrdinalIgnoreCase)];
 }
 
 /// <summary>

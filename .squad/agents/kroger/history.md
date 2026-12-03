@@ -232,4 +232,20 @@ tracked state.
 - Publix reviewed at exact head SHA and posted **APPROVE**: https://github.com/swigerb/retail-pulse/pull/166#issuecomment-5430053534
 - No live endpoint monitor run occurred or was claimed.
 
+## 2026-12-02T20:15:17-05:00 — .NET 11 upgrade: advisory review, APPROVE WITH CONDITIONS (Kroger)
+
+- Reviewed the ENTIRE diff (tracked and untracked) for correctness, scope, supply chain (lockfile URLs/integrity, transitive packages, pins) and merge-gate rules.
+- Advisory verdict: APPROVE WITH CONDITIONS. No blocking findings; no artifact rejected; no lockout. Kroger did not approve, merge or sign off anything.
+- Conditions:
+  - C1 (before any production SPA deploy): staging Entra round trip (sign-in, token acquisition, reload, sign-out); `/redirect.html` served with Cache-Control no-store.
+  - C2 (before merge): first .NET 11 CI run on ubuntu-latest fully green; expected build job Passed 4227 / Skipped 9 / Total 4236. Skipped 17 would mean the 8 [PwshFact] tests silently skipped, which counts as a failure.
+  - C3 (before merge): AppHost runtime smoke with MessagePack 3.1.12 (StreamJsonRpc 2.25 and NBomber 6.7.1 bind to it transitively), or revert the one Directory.Packages.props line to 2.5.307.
+  - C4 (before production): one live Foundry call through Azure.AI.Projects 3.0.0 (fallback: hold 2.0.1).
+- AD1 (pre-existing at HEAD, HIGH for production): Azure.AI.OpenAI 2.1.0 (newest stable on the feed) was compiled against OpenAI 2.1.0, but OpenAI >= 2.6.0 removed the internal `ChatCompletionOptions.SerializedAdditionalRawData`. Every model call through AzureChatClient (/api/chat, /api/chat/stream, router) throws MissingMethodException. HEAD (OpenAI 2.14.0) fails identically; no test constructs AzureOpenAIClient.
+  - Owner options: (a) prerelease Azure.AI.OpenAI (2.8.0-beta.1 probed OK; 2.9.0-beta.1 not probed; needs a recorded exception to the all-stable policy), or (b) drop Azure.AI.OpenAI and use a plain OpenAI ChatClient on the Azure OpenAI v1 endpoint. Add a regression test either way.
+  - Squad coordinator re-ran Kroger's loopback-only repro on the working-tree build on 2026-12-02: same MissingMethodException; the plain-ChatClient control reached the loopback socket.
+- Evidence highlights: lockfile 516 entries, 0 problems; 276 resolved NuGet packages across 11 projects, 0 prerelease, 0 advisories; Directory.Build.targets deletion justified; MSAL 5 / SWA bridge API use verified against the installed packages.
+
+Decision notes: .squad/decisions/inbox/kroger-dotnet11-review.md
+
 

@@ -1,6 +1,7 @@
 import {
   EventType,
   PublicClientApplication,
+  type AccountInfo,
   type AuthenticationResult,
 } from '@azure/msal-browser';
 import { authConfig } from './authConfig';
@@ -52,14 +53,17 @@ export function initializeMsal(): Promise<void> {
     }
 
     msal.addEventCallback((event) => {
-      if (
-        (event.eventType === EventType.LOGIN_SUCCESS ||
-          event.eventType === EventType.ACQUIRE_TOKEN_SUCCESS) &&
-        event.payload
-      ) {
-        const payload = event.payload as AuthenticationResult;
-        if (payload.account) {
-          msal.setActiveAccount(payload.account);
+      if (!event.payload) {
+        return;
+      }
+      // MSAL 5 payloads differ per event: LOGIN_SUCCESS carries the AccountInfo itself, while
+      // ACQUIRE_TOKEN_SUCCESS carries the AuthenticationResult (a login emits both).
+      if (event.eventType === EventType.LOGIN_SUCCESS) {
+        msal.setActiveAccount(event.payload as AccountInfo);
+      } else if (event.eventType === EventType.ACQUIRE_TOKEN_SUCCESS) {
+        const { account } = event.payload as AuthenticationResult;
+        if (account) {
+          msal.setActiveAccount(account);
         }
       }
     });

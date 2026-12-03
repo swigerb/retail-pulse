@@ -87,3 +87,4 @@ ci-*.log
 *.mp4
 *.mov
 *.webm
+.squad/backend/

@@ -48,7 +48,7 @@ public sealed class StartingTasksContractTests
     }
 
     private static readonly HashSet<string> ValidCapabilityKinds =
-        new(StringComparer.OrdinalIgnoreCase) { "prose", "chart", "plan" };
+        [with(StringComparer.OrdinalIgnoreCase), "prose", "chart", "plan"];
 
     [Fact]
     public void EveryShippedPack_HasAtLeastOneCategoryWithAtLeastOneTask()

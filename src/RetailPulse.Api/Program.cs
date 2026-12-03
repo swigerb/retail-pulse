@@ -874,28 +874,16 @@ var openAiConnection = OpenAiConnectionSettings.Load(
     builder.Configuration,
     builder.Environment);
 
-// NetworkTimeout caps a single HTTP attempt (one LLM roundtrip) to the AI Gateway.
-// 45s accommodates complex reasoning chains and tool-augmented responses that
-// legitimately take 15-30s. The 90s request-level timeout in /api/chat is the ceiling.
-// RetryPolicy: 2 retries with exponential backoff (respects Retry-After headers from
-// APIM). This handles transient 429 bursts from multi-tool queries (e.g. cross-region
-// comparisons that generate 4+ sequential LLM calls) without burning the full request
-// budget. The SDK's exponential backoff starts at ~800ms and caps individual waits at
-// ~4s, so 2 retries add at most ~8s — well within the 90s request-level ceiling.
-var azureClientOptions = new Azure.AI.OpenAI.AzureOpenAIClientOptions
-{
-    NetworkTimeout = TimeSpan.FromSeconds(45),
-    RetryPolicy = new BudgetAwareRetryPolicy(maxRetries: 2)
-};
-
-azureClientOptions.AddGatewayEvidence(GatewayModeSettings.Resolve(builder.Configuration));
-
-Azure.AI.OpenAI.AzureOpenAIClient azureClient = openAiConnection.CreateClient(azureClientOptions);
+// The factory owns the gateway wire contract (deployment route, api-version, api-key / managed
+// identity auth) plus the 45s per-attempt timeout, 2 budget-aware retries, and per-try gateway evidence.
+var openAiClientFactory = new OpenAiChatClientFactory(
+    openAiConnection,
+    GatewayModeSettings.Resolve(builder.Configuration));
 
 string agentDeployment = builder.Configuration["OpenAI:Deployment"] ?? agentDef.Model;
 
 builder.Services.AddChatClient(
-    azureClient.GetChatClient(agentDeployment).AsIChatClient())
+    openAiClientFactory.CreateChatClient(agentDeployment).AsIChatClient())
     .UseFunctionInvocation(configure: client =>
         // Cap tool-call iterations: 3 allows the full tool-calling lifecycle:
         //   Iteration 1 — LLM decides to call tools (fast, ~5-10s).
@@ -930,7 +918,7 @@ builder.Services.AddChatClient(
 string? routerDeployment = builder.Configuration["OpenAI:RouterDeployment"];
 if (!string.IsNullOrWhiteSpace(routerDeployment) && routerDeployment != agentDeployment)
 {
-    IChatClient routerChatClient = azureClient.GetChatClient(routerDeployment).AsIChatClient();
+    IChatClient routerChatClient = openAiClientFactory.CreateChatClient(routerDeployment).AsIChatClient();
     builder.Services.AddKeyedSingleton("router", routerChatClient);
 }
 else

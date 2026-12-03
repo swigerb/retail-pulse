@@ -8,8 +8,8 @@ This guide walks you through deploying Retail Pulse as a Microsoft Teams bot wit
 
 Before you begin, ensure you have:
 
-- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) installed
-- [Node.js 20+](https://nodejs.org/) installed
+- [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0) installed
+- [Node.js 20.19+, 22.13+, or 24+](https://nodejs.org/) installed (the frontend tests need 22.22.2+, 24.15+, or 26+)
 - [Azure CLI](https://docs.microsoft.com/cli/azure/install-azure-cli) installed and authenticated (`az login`)
 - A **Microsoft 365 developer tenant** or access to a Teams tenant with app sideloading enabled
 - An **Azure subscription** with permissions to create:

@@ -618,12 +618,13 @@ public sealed partial class PackLoader
         };
     }
 
-    private static readonly HashSet<string> _validCapabilityKinds = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly HashSet<string> _validCapabilityKinds =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "prose",
         "chart",
         "plan",
-    };
+    ];
 
     private static void ValidateCapability(
         string packName,

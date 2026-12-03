@@ -45,7 +45,7 @@ echo ""
 echo "[1/6] Checking prerequisites..."
 
 if ! command -v dotnet &>/dev/null; then
-    echo "ERROR: .NET SDK not found. Install from https://dotnet.microsoft.com/download/dotnet/10.0"
+    echo "ERROR: .NET SDK not found. Install from https://dotnet.microsoft.com/download/dotnet/11.0"
     exit 1
 fi
 echo "  .NET SDK: $(dotnet --version)"

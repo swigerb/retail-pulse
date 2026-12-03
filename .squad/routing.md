@@ -8,7 +8,7 @@ How to decide who handles what.
 |-----------|----------|----------|
 | Architecture & scope | Kroger | Aspire orchestration, solution structure, system design, trade-offs, tenant config |
 | Frontend UI | Chick | React components, Vite config, TypeScript UI, styling, dashboards |
-| Backend APIs | Costco | .NET 10 APIs, C# services, APIM, AI Gateway, Aspire integration, tenant services |
+| Backend APIs | Costco | .NET 11 APIs, C# services, APIM, AI Gateway, Aspire integration, tenant services |
 | Code review | Kroger | Review PRs, check quality, architectural alignment |
 | Testing | Publix | Write tests, find edge cases, verify fixes, quality gates, demo validation |
 | Scope & priorities | Kroger | What to build next, trade-offs, decisions |

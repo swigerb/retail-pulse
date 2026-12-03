@@ -217,7 +217,7 @@ public sealed class HistoricalDemandCompactor : IToolResultCompactor
     {
         public double Volume;
         public int Units;
-        public HashSet<string> Weeks { get; } = new(StringComparer.Ordinal);
+        public HashSet<string> Weeks { get; } = [with(StringComparer.Ordinal)];
     }
 
     private sealed class TemporalAgg

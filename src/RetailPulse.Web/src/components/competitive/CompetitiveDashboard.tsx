@@ -156,6 +156,7 @@ export default function CompetitiveDashboard() {
     }
   }, [catParam, regParam]);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- legacy effect-driven data load, refactor tracked separately
   useEffect(() => { loadData(); }, [loadData]);
 
   const handleViewCompetitor = useCallback(async (name: string) => {

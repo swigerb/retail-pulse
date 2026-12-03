@@ -12,10 +12,10 @@ namespace RetailPulse.Tests.Rag.FoundryIQ;
 /// </summary>
 public sealed class FakeFoundryIQClient : IFoundryIQClient
 {
-    public Dictionary<string, FoundryIQVectorStoreInfo> Stores { get; } = new(StringComparer.Ordinal);
-    public Dictionary<string, List<FoundryIQVectorStoreFileInfo>> FilesByStore { get; } = new(StringComparer.Ordinal);
-    public Dictionary<string, FoundryIQFileInfo> FileMetadata { get; } = new(StringComparer.Ordinal);
-    public Dictionary<string, FoundryIQAgentInfo> AgentsByName { get; } = new(StringComparer.Ordinal);
+    public Dictionary<string, FoundryIQVectorStoreInfo> Stores { get; } = [with(StringComparer.Ordinal)];
+    public Dictionary<string, List<FoundryIQVectorStoreFileInfo>> FilesByStore { get; } = [with(StringComparer.Ordinal)];
+    public Dictionary<string, FoundryIQFileInfo> FileMetadata { get; } = [with(StringComparer.Ordinal)];
+    public Dictionary<string, FoundryIQAgentInfo> AgentsByName { get; } = [with(StringComparer.Ordinal)];
     public List<FoundryIQSearchHit> NextSearchHits { get; } = [];
 
     public int PromptTokens { get; set; } = 25;

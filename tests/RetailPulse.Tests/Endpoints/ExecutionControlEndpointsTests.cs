@@ -297,13 +297,13 @@ public sealed class ExecutionControlEndpointsTests
     private sealed class InMemoryPlanStoreForReconcile : IPlanStore
     {
         private readonly Dictionary<string, Dictionary<string, PlanDetailDto>> _byOwner
-            = new(StringComparer.Ordinal);
+            = [with(StringComparer.Ordinal)];
 
         public void Seed(string owner, PlanDetailDto detail)
         {
             if (!_byOwner.TryGetValue(owner, out Dictionary<string, PlanDetailDto>? bucket))
             {
-                bucket = new(StringComparer.Ordinal);
+                bucket = [with(StringComparer.Ordinal)];
                 _byOwner[owner] = bucket;
             }
             bucket[detail.PlanId] = detail;

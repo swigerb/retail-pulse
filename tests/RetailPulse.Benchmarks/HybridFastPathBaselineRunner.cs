@@ -142,7 +142,7 @@ internal static class HybridFastPathBaselineRunner
     private static string ResolveProjectDirectory()
     {
         // AppContext.BaseDirectory in Release is
-        // tests/RetailPulse.Benchmarks/bin/Release/net10.0/. Walk up to the .csproj.
+        // tests/RetailPulse.Benchmarks/bin/Release/net11.0/. Walk up to the .csproj.
         DirectoryInfo? dir = new(AppContext.BaseDirectory);
         while (dir is not null)
         {
