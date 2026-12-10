@@ -68,7 +68,8 @@ resource model 'Microsoft.ApiManagement/aigateways/workspaces/modelProviders/mod
     supportedEndpoints: ['/openai/v1/chat/completions']
     deployment: {
       resourceId: deployment.id
-      modelName: deployment.properties.model.name
+      // Foundry's v1 runtime addresses the deployment, not the underlying catalog model.
+      modelName: deployment.name
       modelVersion: deployment.properties.model.version
     }
   }
