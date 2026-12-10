@@ -7,8 +7,10 @@ resource model or an application deployment engine.
 
 | Root | Source of truth | Scope |
 |---|---|---|
-| `infra\terraform` (default) | `infra\main.bicep` and its modules/policies | Subscription deployment: dedicated resource group, monitoring, ACR, Container Apps environment, API/MCP/Teams Container Apps with identities, Static Web Apps, **the baseline APIM gateway and inference policies/RBAC**. Optional features retain Bicep defaults. |
-| `infra\terraform\standalone-gateway` (optional) | `infra\standalone-gateway.bicep` | Resource-group deployment: additional standalone gateway against an existing Foundry model and caller identity. No application hosting. |
+| `infra\terraform` (default) | `infra\main.bicep` and its modules/policies | Deploys the full hosted baseline, including an **Azure API Management service** (`Microsoft.ApiManagement/service`), its inference API, policies and role assignments. |
+| `infra\terraform\standalone-gateway` (optional) | `infra\standalone-gateway.bicep` | Deploys a separate **Azure AI Gateway** (`Microsoft.ApiManagement/aigateways`) in an existing resource group, with a model alias and caller/backend role assignments. No application hosting. |
+
+[Compare the gateways](../../README.md#azure-ai-gateway-vs-azure-api-management) before selecting a root. Deploying the standalone root does not switch an existing API to it; [configure the API](../../docs/standalone-ai-gateway-operator-guide.md#connect-the-api) separately.
 
 **The default root does not invoke the standalone root or require a second
 gateway.** It compiles and submits the actual solution baseline, not an empty

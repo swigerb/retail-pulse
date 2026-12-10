@@ -1,14 +1,8 @@
 # Use the standalone Azure AI Gateway for inference
 
-Retail Pulse supports two model routes. **APIM is the default** for `azd up` and for the existing hosted demo. Choose the [standalone Azure AI Gateway](https://learn.microsoft.com/azure/ai-gateway/quickstart-create-ai-gateway) to give the API a model alias and authenticate with Microsoft Entra ID instead of an APIM subscription key. The browser never receives a model credential.
+Use this guide to create **Azure AI Gateway** (`Microsoft.ApiManagement/aigateways`), a separate Azure resource from the APIM service. In this configuration the Retail Pulse API calls a model alias on the standalone gateway; the gateway calls your existing Foundry deployment. APIM is not an intermediate hop, and the browser never receives a model credential.
 
-| | Default: APIM | Standalone gateway |
-|---|---|---|
-| Inference | Azure deployment-style route and API version | OpenAI v1 chat completions; alias in the request body |
-| App to gateway | Existing APIM configuration | Local Azure developer credential or hosted managed identity, scoped to the alias |
-| Gateway to Foundry | Existing APIM policies and identity | New gateway's managed identity on the chosen account |
-| Policies and evidence | Retail Pulse APIM token budgets, failover, safety, cache and Control Room | Configure standalone controls independently. APIM-only policy evidence is not proof of standalone enforcement |
-| MCP and other services | Existing deployment | Unchanged; this option moves model inference only |
+`azd up` and the existing hosted demo use [APIM's AI gateway policies](ai-gateway-integration.md) instead. See the [side-by-side comparison](../README.md#azure-ai-gateway-vs-azure-api-management) for selection guidance. This option changes model inference only: it does not move your MCP tools or import APIM policies.
 
 ## Deploy an isolated gateway
 
@@ -52,7 +46,7 @@ For a local test, start the [MCP server, API and React development UI](../README
 
 1. Use the synthetic pack. In the actual Retail Pulse UI, start a new chat in **Fast** mode. Submit a fresh question such as *“Summarize inventory health for the Apex sample in two sentences; include run marker TEST-42.”* Use a different marker on each run.
 2. Verify a completed, substantive answer in the UI and a successful `POST /api/chat`. An application cache hit, sample answer, pending plan or error is not a pass. Inspect the response's routing and token usage.
-3. Match the turn to server-side dependency telemetry or [gateway traces](https://github.com/Azure/aigateway/tree/main/labs/13-monitoring). Look for a successful `POST` to the **deployed** `*.ai.gateway.azure.com/default/models/openai/v1/chat/completions`, its gateway request ID, and the same trace or isolated time window. Check that the selected alias maps to the intended deployment and that no completion went directly to Foundry or the old APIM endpoint. Preserve only redacted metadata, not request bodies, headers, tokens or HARs.
+3. Match a `gatewayRequestId` from the chat response to a successful `POST` to the deployed `*.ai.gateway.azure.com/default/models/openai/v1/chat/completions` in server-side dependency telemetry or [gateway traces](https://github.com/Azure/aigateway/tree/main/labs/13-monitoring). The standalone service returns its native ID in a header named `apim-request-id`; **the header name alone does not identify the Azure resource**. Check the destination host, alias and trace together. Preserve only redacted metadata, not request bodies, headers, tokens or HARs.
 4. As a negative control, a request to the same endpoint without credentials must fail (`401`); with a valid identity but an unknown alias it must not return a completion. Restore the known alias after testing. ARM success, an APIM ribbon, a playground reply or a configuration-only health check cannot substitute for step 3.
 
 If a valid alias returns `DeploymentNotFound`, check the backend model's `deployment.modelName`: the Foundry v1 runtime needs the **deployment** name, not the underlying catalog model name. A `GET` of `/models` is not a supported proof of inference or alias authorization here.

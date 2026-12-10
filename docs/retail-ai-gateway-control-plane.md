@@ -1,8 +1,8 @@
-# Retailer AI Gateway Control-Plane Delivery Proposal
+# Retailer AI gateway control-plane proposal (APIM)
 
 Status: Proposed — implementation contract for epic #321 (this document is delivered by #322).
 
-Retail Pulse becomes a retailer-specific Azure AI Gateway control-plane demo. This document fixes one architecture path so child issues #323–#342 can be implemented independently without reopening design choices.
+This proposal uses **AI gateway capabilities in Azure API Management (APIM)** for the retailer demos in #323–#342. It does not describe the standalone Azure AI Gateway resource. See the [gateway comparison](../README.md#azure-ai-gateway-vs-azure-api-management) for the distinction.
 
 ## 1. Current state (IaC and repository evidence)
 

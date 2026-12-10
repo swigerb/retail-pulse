@@ -1,6 +1,6 @@
 # Existing-APIM attach-ons
 
-This directory no longer provisions the primary Retail Pulse APIM gateway.
+This directory does not create an Azure API Management (APIM) service or the separate **Azure AI Gateway** resource. If you want the standalone gateway, use its [operator guide](../../docs/standalone-ai-gateway-operator-guide.md).
 
 The azd-managed gateway now lives in:
 
