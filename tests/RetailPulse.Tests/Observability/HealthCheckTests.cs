@@ -58,6 +58,44 @@ public class HealthCheckTests
     #region AzureOpenAiHealthCheck
 
     [Fact]
+    public async Task AzureAiGatewayHealth_IsUnbilledAndHonest_WithoutCreatingAnHttpClient()
+    {
+        var factory = new Mock<IHttpClientFactory>(MockBehavior.Strict);
+        IConfiguration config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["OpenAI:GatewayMode"] = "AzureAIGateway",
+            ["OpenAI:Endpoint"] = "https://sample.ai.gateway.azure.com/default/models/openai/v1",
+        }).Build();
+        var check = new AzureOpenAiHealthCheck(factory.Object, config,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<AzureOpenAiHealthCheck>.Instance);
+
+        HealthCheckResult result = await check.CheckHealthAsync(new HealthCheckContext());
+
+        result.Status.Should().Be(HealthStatus.Degraded);
+        result.Description.Should().Contain("no inference performed").And.Contain("not verified");
+        factory.Verify(f => f.CreateClient(It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task AzureAiGatewayHealth_InvalidEndpoint_IsUnhealthyWithoutAnyNetworkRequest()
+    {
+        var factory = new Mock<IHttpClientFactory>(MockBehavior.Strict);
+        IConfiguration config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["OpenAI:GatewayMode"] = "AzureAIGateway",
+            ["OpenAI:Endpoint"] = "https://sample.azure-api.net/inference",
+        }).Build();
+        var check = new AzureOpenAiHealthCheck(factory.Object, config,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<AzureOpenAiHealthCheck>.Instance);
+
+        HealthCheckResult result = await check.CheckHealthAsync(new HealthCheckContext());
+
+        result.Status.Should().Be(HealthStatus.Unhealthy);
+        result.Exception.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("OpenAI:Endpoint");
+        factory.Verify(f => f.CreateClient(It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
     public async Task AzureOpenAiHealthCheck_ReturnsHealthy_WhenEndpointResponds200()
     {
         DelegatingHandler handler = CreateMockHandler(HttpStatusCode.OK);

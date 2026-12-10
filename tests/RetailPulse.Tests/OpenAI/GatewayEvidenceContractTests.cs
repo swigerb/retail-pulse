@@ -140,8 +140,9 @@ public sealed partial class GatewayEvidenceContractTests
     }
 
     [Theory]
-    [InlineData(GatewayMode.Direct)]
-    public async Task NonApimMode_IgnoresInjectedHeaders_AndReportsBypassed(GatewayMode mode)
+    [InlineData(GatewayMode.Direct, GatewayEvidenceStatus.Bypassed)]
+    [InlineData(GatewayMode.AzureAIGateway, GatewayEvidenceStatus.Unavailable)]
+    public async Task NonApimMode_IgnoresInjectedPolicyHeaders(GatewayMode mode, GatewayEvidenceStatus expected)
     {
         GatewayEvidence e = await RunAsync(mode, Respond(200, new()
         {
@@ -151,7 +152,7 @@ public sealed partial class GatewayEvidenceContractTests
             [GatewayEvidenceHeaders.TokensConsumed] = "999",
         }));
 
-        e.Status.Should().Be(GatewayEvidenceStatus.Bypassed);
+        e.Status.Should().Be(expected);
         e.Observed.Should().BeFalse();
         GatewayCallEvidence call = e.Calls.Single();
         call.GatewayRequestId.Should().BeNull();
@@ -164,17 +165,30 @@ public sealed partial class GatewayEvidenceContractTests
     [Theory]
     [InlineData(null, GatewayMode.Direct)]
     [InlineData("", GatewayMode.Direct)]
-    [InlineData("bogus", GatewayMode.Direct)]
     [InlineData("Direct", GatewayMode.Direct)]
     [InlineData("apim", GatewayMode.Apim)]
     [InlineData("Apim", GatewayMode.Apim)]
-    public void GatewayMode_IsTrustedOnlyWhenExplicitlyConfigured(string? value, GatewayMode expected)
+    [InlineData("AzureAIGateway", GatewayMode.AzureAIGateway)]
+    public void GatewayMode_OnlyTrustsExplicitlyConfiguredGateways(string? value, GatewayMode expected)
     {
         IConfigurationRoot cfg = new ConfigurationBuilder()
             .AddInMemoryCollection(value is null ? [] : new Dictionary<string, string?> { [GatewayModeSettings.ConfigKey] = value })
             .Build();
 
         GatewayModeSettings.Resolve(cfg).Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData("bogus")]
+    [InlineData("2")]
+    public void GatewayMode_RejectsUnsupportedValues(string value)
+    {
+        IConfigurationRoot cfg = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { [GatewayModeSettings.ConfigKey] = value })
+            .Build();
+
+        Action resolve = () => GatewayModeSettings.Resolve(cfg);
+        resolve.Should().Throw<InvalidOperationException>().WithMessage("*OpenAI:GatewayMode*");
     }
 
     [Fact]

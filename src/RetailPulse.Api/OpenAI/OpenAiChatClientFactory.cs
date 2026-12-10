@@ -2,6 +2,7 @@ using System.ClientModel;
 using System.ClientModel.Primitives;
 using Azure.Core;
 using Azure.Identity;
+using Microsoft.Extensions.AI;
 using OpenAI;
 using OpenAI.Chat;
 using RetailPulse.Api.OpenAI.Gateway;
@@ -9,8 +10,8 @@ using RetailPulse.Api.OpenAI.Gateway;
 namespace RetailPulse.Api.OpenAI;
 
 /// <summary>
-/// Builds the chat clients for the APIM AI Gateway's Azure OpenAI deployment route,
-/// <c>{endpoint}/openai/deployments/{deployment}/chat/completions?api-version=…</c>, from the non-experimental
+/// Builds chat clients for APIM's Azure OpenAI deployment route or the standalone gateway's
+/// OpenAI v1 endpoint and model aliases, from the non-experimental
 /// public and protected OpenAI and System.ClientModel APIs only. It replaces <c>Azure.AI.OpenAI</c>, whose
 /// 2.1.0 client is binary-incompatible with the OpenAI version the rest of the dependency graph resolves.
 /// </summary>
@@ -20,6 +21,7 @@ internal sealed class OpenAiChatClientFactory
     internal const string ApiVersion = "2024-10-21";
 
     internal const string ManagedIdentityScope = "https://cognitiveservices.azure.com/.default";
+    internal const string AzureAiGatewayScope = "https://ai.gateway.azure.com/.default";
 
     // NetworkTimeout caps a single HTTP attempt (one LLM roundtrip) to the AI Gateway.
     // 45s accommodates complex reasoning chains and tool-augmented responses that
@@ -39,24 +41,22 @@ internal sealed class OpenAiChatClientFactory
     private readonly AuthenticationPolicy _authentication;
 
     /// <param name="settings">Validated endpoint and credential selection (key precedence, managed identity).</param>
-    /// <param name="gatewayMode">Whether <c>x-rp-gw-*</c> response headers can be trusted as gateway evidence.</param>
     /// <param name="transport">Test seam: replaces the default HTTP transport.</param>
     /// <param name="credential">Test seam: replaces <see cref="DefaultAzureCredential"/> in managed-identity mode.</param>
     public OpenAiChatClientFactory(
         OpenAiConnectionSettings settings,
-        GatewayMode gatewayMode,
         PipelineTransport? transport = null,
         TokenCredential? credential = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
 
         _endpoint = new Uri(settings.Endpoint).GetLeftPart(UriPartial.Path).TrimEnd('/');
-        _gatewayMode = gatewayMode;
+        _gatewayMode = settings.GatewayMode;
         _transport = transport;
         _authentication = CreateAuthenticationPolicy(settings, credential);
     }
 
-    /// <summary>Creates a client whose model — and URL path segment — is <paramref name="deployment"/>.</summary>
+    /// <summary>Creates a client using the configured deployment name or standalone model alias.</summary>
     public ChatClient CreateChatClient(string deployment)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(deployment);
@@ -71,6 +71,14 @@ internal sealed class OpenAiChatClientFactory
         return new GatewayChatClient(pipeline, deployment, options);
     }
 
+    public IChatClient CreateIChatClient(string deployment)
+    {
+        IChatClient client = CreateChatClient(deployment).AsIChatClient();
+        return _gatewayMode == GatewayMode.AzureAIGateway
+            ? new AzureAiGatewayChatClient(client)
+            : client;
+    }
+
     // The api-key header needs a custom auth policy, which ChatClient only accepts through its experimental
     // constructor or its protected pipeline constructor. Deriving reaches the latter without an experimental API.
     private sealed class GatewayChatClient(ClientPipeline pipeline, string deployment, OpenAIClientOptions options)
@@ -81,12 +89,19 @@ internal sealed class OpenAiChatClientFactory
     {
         var options = new OpenAIClientOptions
         {
-            Endpoint = new Uri($"{_endpoint}/openai/deployments/{Uri.EscapeDataString(deployment)}"),
+            Endpoint = _gatewayMode == GatewayMode.AzureAIGateway
+                ? new Uri(_endpoint)
+                : new Uri($"{_endpoint}/openai/deployments/{Uri.EscapeDataString(deployment)}"),
             NetworkTimeout = NetworkTimeout,
-            RetryPolicy = new BudgetAwareRetryPolicy(MaxRetries)
+            RetryPolicy = _gatewayMode == GatewayMode.AzureAIGateway
+                ? new ClientRetryPolicy(MaxRetries)
+                : new BudgetAwareRetryPolicy(MaxRetries)
         };
 
-        options.AddPolicy(new ApiVersionQueryPolicy(ApiVersion), PipelinePosition.PerCall);
+        if (_gatewayMode != GatewayMode.AzureAIGateway)
+        {
+            options.AddPolicy(new ApiVersionQueryPolicy(ApiVersion), PipelinePosition.PerCall);
+        }
         options.AddGatewayEvidence(_gatewayMode);
 
         if (_transport is not null)
@@ -107,6 +122,9 @@ internal sealed class OpenAiChatClientFactory
             OpenAiAuthenticationMode.ManagedIdentity => new BearerTokenPolicy(
                 credential ?? new DefaultAzureCredential(),
                 ManagedIdentityScope),
+            OpenAiAuthenticationMode.EntraId => new BearerTokenPolicy(
+                credential ?? new DefaultAzureCredential(),
+                AzureAiGatewayScope),
             _ => throw new InvalidOperationException($"Unsupported OpenAI authentication mode '{settings.AuthenticationMode}'.")
         };
 }

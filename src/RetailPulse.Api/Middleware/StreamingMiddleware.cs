@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.AI;
 using RetailPulse.Api.Caching;
 using RetailPulse.Api.Hubs;
+using RetailPulse.Api.OpenAI;
 using RetailPulse.Contracts.Caching;
 
 namespace RetailPulse.Api.Middleware;
@@ -76,7 +77,7 @@ public class StreamingMiddleware
             activity?.SetTag("streaming.fallback", true);
             return await FallbackToFullResponseAsync(chatClient, messages, options, sessionId, ct);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException && !AzureAiGatewayException.Contains(ex))
         {
             _logger.LogWarning(ex, "Streaming failed for session {SessionId} — falling back", sessionId);
             activity?.SetTag("streaming.fallback", true);

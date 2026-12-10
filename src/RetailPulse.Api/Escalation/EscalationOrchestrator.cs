@@ -109,7 +109,7 @@ public class EscalationOrchestrator
             {
                 _logger.LogWarning("L1 timed out for {Agent}, escalating to L2", primaryAgent.Key);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!OpenAI.AzureAiGatewayException.Contains(ex))
             {
                 _logger.LogWarning(ex, "L1 failed for {Agent}, escalating to L2", primaryAgent.Key);
             }
@@ -138,7 +138,7 @@ public class EscalationOrchestrator
                         ChatResponse response = await agent.HandleAsync(request, l2Cts.Token);
                         return (agent.Key, response.Reply, Success: true);
                     }
-                    catch
+                    catch (Exception ex) when (!OpenAI.AzureAiGatewayException.Contains(ex))
                     {
                         return (agent.Key, Reply: default(string), Success: false);
                     }
@@ -225,7 +225,7 @@ public class EscalationOrchestrator
             Microsoft.Extensions.AI.ChatResponse response = await _chatClient.GetResponseAsync(messages, options, ct);
             return response.Text ?? perspectives;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!OpenAI.AzureAiGatewayException.Contains(ex))
         {
             _logger.LogWarning(ex, "L2 synthesis failed, returning concatenated responses");
             return string.Join("\n\n---\n\n", agentResults.Select(r =>

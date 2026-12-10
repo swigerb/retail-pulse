@@ -6,6 +6,7 @@ using RetailPulse.Api.Configuration;
 using RetailPulse.Api.Hubs;
 using RetailPulse.Api.Middleware;
 using RetailPulse.Api.Observability;
+using RetailPulse.Api.OpenAI;
 using RetailPulse.Api.Persistence;
 using RetailPulse.Contracts;
 using RetailPulse.Contracts.Approval;
@@ -218,9 +219,24 @@ public sealed class PlanReviewCompletionService
                     // replan against the same specialists the executor will run.
                     IReadOnlyList<ISpecialistAgent> roster =
                         [.. sp.GetRequiredService<IEnumerable<ISpecialistAgent>>()];
-                    PlanBuildResult? replanned = await coord.ReplanAsync(
-                        state.Request, continuation.RejectionFeedback,
-                        roster, state.DetectedIntents, ct);
+                    PlanBuildResult? replanned;
+                    try
+                    {
+                        replanned = await coord.ReplanAsync(
+                            state.Request, continuation.RejectionFeedback,
+                            roster, state.DetectedIntents, ct);
+                    }
+                    catch (Exception ex) when (AzureAiGatewayException.Contains(ex))
+                    {
+                        // The rejection is already durable: there is no pending review
+                        // to resume if the gateway cannot generate the next proposal.
+                        const string reason = PlanReviewTerminalReason.ReplanFailed;
+                        const string reply = "The plan could not be revised because the AI gateway call failed.";
+                        _logger.LogWarning(ex, "Gateway replan failed for plan {PlanId}.", plan.PlanId);
+                        await FinaliseAsFailedAsync(planStore, plan, state.Subject, $"{reason}: {reply}", sp, ct);
+                        await BroadcastFinalAsync(sp, plan.PlanId, state.Subject, state.SessionId, reply, reason);
+                        return PlanReviewCompletionResult.TerminatedWithoutExecution(reason, reply);
+                    }
                     if (replanned is null || replanned.IsUnusable)
                     {
                         string msg = replanned?.UnusableReason ?? "planner unavailable";
@@ -518,10 +534,11 @@ public sealed class PlanReviewCompletionService
             _logger.LogError(ex,
                 "PlanExecutor.ExecuteAsync threw for plan {PlanId} after the Running claim; finalizing as Failed.",
                 plan.PlanId);
-            string reason = $"{PlanReviewTerminalReason.ReviewTimedOut}: executor faulted after resume ({ex.GetType().Name}: {ex.Message})";
+            const string reason = PlanReviewTerminalReason.ExecutionFailed;
+            const string reply = "The plan failed during execution.";
             try
             {
-                await FinaliseAsFailedAsync(planStore, plan, state.Subject, reason, sp, ct);
+                await FinaliseAsFailedAsync(planStore, plan, state.Subject, $"{reason}: {reply}", sp, ct);
             }
             catch (Exception nested)
             {
@@ -531,9 +548,7 @@ public sealed class PlanReviewCompletionService
             }
             try
             {
-                await BroadcastFinalAsync(sp, plan.PlanId, state.Subject, state.SessionId,
-                    BuildTerminalReply(PlanReviewTerminalReason.ReviewTimedOut),
-                    PlanReviewTerminalReason.ReviewTimedOut);
+                await BroadcastFinalAsync(sp, plan.PlanId, state.Subject, state.SessionId, reply, reason);
             }
             catch (Exception nested)
             {
@@ -541,9 +556,7 @@ public sealed class PlanReviewCompletionService
                     "Failed to broadcast terminal reply for plan {PlanId} after executor fault.",
                     plan.PlanId);
             }
-            return PlanReviewCompletionResult.TerminatedWithoutExecution(
-                PlanReviewTerminalReason.ReviewTimedOut,
-                $"executor faulted after resume: {ex.Message}");
+            return PlanReviewCompletionResult.ExecutionStopped(reason, reply);
         }
 
         // If the executor asks to pause for clarification / replan, hand off.
@@ -559,6 +572,16 @@ public sealed class PlanReviewCompletionService
         {
             return PlanReviewCompletionResult.SuspendedForNextRound(
                 reviewHandle.RequestId, reviewHandle.RoundNumber);
+        }
+
+        if (outcome.FailureReply is { } failure)
+        {
+            // ExecuteAsync has already persisted the failed plan and individual
+            // step outcomes. Never replace that failure with an approved transcript.
+            string reason = outcome.Status == PlanStatus.Cancelled
+                ? PlanReviewTerminalReason.ExecutionCancelled : PlanReviewTerminalReason.ExecutionFailed;
+            await BroadcastFinalAsync(sp, plan.PlanId, state.Subject, state.SessionId, failure, reason);
+            return PlanReviewCompletionResult.ExecutionStopped(reason, failure, outcome);
         }
 
         // Compose the final reply from step transcripts (approved-review path
@@ -617,15 +640,7 @@ public sealed class PlanReviewCompletionService
         // strips trailing "If you want, I can also…" offers, and keeps a
         // single-step reply natural and unattributed.
         string composed = PlanAnswerComposer.Compose(resumeCompletedSteps, outcome);
-        return composed.Length > 0
-            ? composed
-            : outcome.Status switch
-            {
-                PlanStatus.Failed => "The plan-first orchestrator was unable to produce a reply. " +
-                    (outcome.FailureReason ?? "One or more steps failed."),
-                PlanStatus.Cancelled => "The plan-first orchestrator was cancelled before producing a reply.",
-                _ => "The plan-first orchestrator produced no output.",
-            };
+        return composed.Length > 0 ? composed : "The plan-first orchestrator produced no output.";
     }
 
     private static string BuildTerminalReply(string terminalReason) => terminalReason switch
@@ -912,6 +927,14 @@ public sealed record PlanReviewCompletionResult
             Charts = charts ?? [],
         };
 
+    public static PlanReviewCompletionResult ExecutionStopped(string reason, string message, PlanExecutionOutcome? outcome = null) => new()
+    {
+        Kind = PlanReviewCompletionKind.ExecutionStopped,
+        TerminalReason = reason,
+        FailureMessage = message,
+        ExecutionOutcome = outcome,
+    };
+
     public static PlanReviewCompletionResult SuspendedForNextRound(string requestId, int round) => new()
     {
         Kind = PlanReviewCompletionKind.SuspendedForNextRound,
@@ -947,4 +970,5 @@ public enum PlanReviewCompletionKind
     SuspendedForClarification,
     TerminatedWithoutExecution,
     NoOp,
+    ExecutionStopped,
 }

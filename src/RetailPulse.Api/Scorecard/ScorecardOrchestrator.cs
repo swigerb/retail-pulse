@@ -220,7 +220,7 @@ public class ScorecardOrchestrator
             {
                 throw;
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!OpenAI.AzureAiGatewayException.Contains(ex))
             {
                 _logger.LogWarning(ex, "{Agent} failed scoring {Brand}/{Dim}",
                     dim.AgentKey, brand, dim.Dimension);
@@ -354,7 +354,7 @@ public class ScorecardOrchestrator
         {
             throw;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!OpenAI.AzureAiGatewayException.Contains(ex))
         {
             _logger.LogWarning(ex, "Exec summary generation failed");
             return "Executive summary unavailable. See individual brand assessments.";

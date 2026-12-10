@@ -12,6 +12,7 @@ using Moq;
 using RetailPulse.Api.OpenAI;
 using RetailPulse.Api.OpenAI.Gateway;
 using RetailPulse.Contracts.Gateway;
+using RetailPulse.Contracts.Routing;
 using ChatClient = OpenAI.Chat.ChatClient;
 using ChatCompletion = OpenAI.Chat.ChatCompletion;
 using OpenAIClientOptions = OpenAI.OpenAIClientOptions;
@@ -34,6 +35,288 @@ public sealed class OpenAiChatClientFactoryTests
     private const string DummyApimKey = "dummy-apim-key";
     private const string DummyBearerToken = "dummy-managed-identity-token";
     private const string ApiVersion = "2024-10-21";
+    private const string StandaloneEndpoint = "https://sample.eastus2-01.ai.gateway.azure.com/default/models/openai/v1";
+
+    [Fact]
+    public async Task AzureAiGateway_AllSharedChatCallers_UseV1AliasesAndEntra_WithoutKeysOrApimEvidence()
+    {
+        var credential = new FakeTokenCredential(DummyBearerToken);
+        const string nativeId = "9ac400b1-42b9-4864-82c1-87409e7c2d8e";
+        var handler = new RecordingHandler(_ => Completion("ok", ("apim-request-id", nativeId),
+            ("x-rp-gw-request-id", "untrusted"), ("x-rp-gw-safety", "passed")));
+        OpenAiChatClientFactory factory = CreateStandaloneFactory(handler, credential);
+        GatewayEvidenceCollector.Scope scope = GatewayEvidenceCollector.Begin();
+        try
+        {
+            foreach (string alias in new[] { PrimaryDeployment, RouterDeployment, PrimaryDeployment })
+            {
+                IChatClient client = factory.CreateIChatClient(alias);
+                (await client.GetResponseAsync("test")).Text.Should().Be("ok");
+            }
+
+            handler.Requests.Should().HaveCount(3);
+            AssertStandaloneRequest(handler.Requests[0], PrimaryDeployment);
+            AssertStandaloneRequest(handler.Requests[1], RouterDeployment);
+            AssertStandaloneRequest(handler.Requests[2], PrimaryDeployment);
+            credential.RequestedScopes.Should().OnlyContain(scopes => scopes.SequenceEqual(new[] { "https://ai.gateway.azure.com/.default" }));
+            scope.Snapshot().Calls.Should().HaveCount(3).And.OnlyContain(call =>
+                call.Status == GatewayEvidenceStatus.Observed && call.GatewayRequestId == nativeId
+                && call.Safety == GatewayOutcome.Unknown && call.StatusCode == 200);
+        }
+        finally
+        {
+            GatewayEvidenceCollector.End();
+        }
+    }
+
+    [Fact]
+    public async Task AzureAiGateway_Streaming_UsesV1AliasAndParsesEvents()
+    {
+        var handler = new RecordingHandler(_ => ServerSentEvents(["Hello", " world"]));
+        IChatClient client = CreateStandaloneFactory(handler, new FakeTokenCredential(DummyBearerToken))
+            .CreateIChatClient(PrimaryDeployment);
+        var text = new StringBuilder();
+
+        await foreach (ChatResponseUpdate update in client.GetStreamingResponseAsync("hi"))
+        {
+            text.Append(update.Text);
+        }
+
+        text.ToString().Should().Be("Hello world");
+        RecordedRequest request = handler.Requests.Should().ContainSingle().Subject;
+        AssertStandaloneRequest(request, PrimaryDeployment);
+        request.Json().GetProperty("stream").GetBoolean().Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(401, false)]
+    [InlineData(403, false)]
+    [InlineData(404, false)]
+    [InlineData(401, true)]
+    public async Task AzureAiGateway_FailedCall_ThrowsWithoutChangingEndpointOrReturningAnAnswer(int status, bool streaming)
+    {
+        var handler = new RecordingHandler(_ => Failure((HttpStatusCode)status));
+        IChatClient client = CreateStandaloneFactory(handler, new FakeTokenCredential(DummyBearerToken))
+            .CreateIChatClient(PrimaryDeployment);
+
+        Func<Task> call = async () =>
+        {
+            if (streaming)
+            {
+                await foreach (ChatResponseUpdate _ in client.GetStreamingResponseAsync("hi")) { }
+            }
+            else
+            {
+                await client.GetResponseAsync("hi");
+            }
+        };
+
+        AzureAiGatewayException failure = (await call.Should().ThrowAsync<AzureAiGatewayException>()).Which;
+        failure.InnerException.Should().BeOfType<ClientResultException>().Which.Status.Should().Be(status);
+        AssertStandaloneRequest(handler.Requests.Should().ContainSingle().Subject, PrimaryDeployment);
+    }
+
+    [Fact]
+    public async Task AzureAiGateway_RouterFailure_DoesNotFallBackToGeneral()
+    {
+        var handler = new RecordingHandler(_ => Failure(HttpStatusCode.Unauthorized));
+        IChatClient client = CreateStandaloneFactory(handler, new FakeTokenCredential(DummyBearerToken))
+            .CreateIChatClient(RouterDeployment);
+        var router = new Api.Agents.Routing.RetailOpsRouter(
+            client, new Api.Models.AgentDefinition { Name = "router", SystemPrompt = "Classify intent." },
+            [], Microsoft.Extensions.Logging.Abstractions.NullLogger<Api.Agents.Routing.RetailOpsRouter>.Instance);
+
+        Func<Task> call = async () => await router.RouteAsync("unrecognized question", null, null, null);
+
+        await call.Should().ThrowAsync<AzureAiGatewayException>();
+        AssertStandaloneRequest(handler.Requests.Should().ContainSingle().Subject, RouterDeployment);
+    }
+
+    [Theory]
+    [InlineData("council")]
+    [InlineData("scorecard")]
+    [InlineData("escalation")]
+    [InlineData("planner")]
+    [InlineData("memory")]
+    [InlineData("streaming-middleware")]
+    [InlineData("specialist")]
+    [InlineData("specialist-progress")]
+    [InlineData("specialist", true)]
+    [InlineData("specialist-progress", true)]
+    public async Task AzureAiGateway_ActiveModelCallers_PropagateFailureWithoutSyntheticSynthesis(string caller, bool filtered = false)
+    {
+        var handler = new RecordingHandler(_ => filtered
+            ? FinishCompletion(new { role = "assistant", content = "" }, "content_filter")
+            : Failure(HttpStatusCode.Unauthorized));
+        IChatClient client = CreateStandaloneFactory(handler, new FakeTokenCredential(DummyBearerToken))
+            .CreateIChatClient(PrimaryDeployment);
+        var definition = new Api.Models.AgentDefinition { Name = "synthesis", SystemPrompt = "Analyze the data." };
+        ISpecialistAgent first = Fixtures.AgentTestFixtures.CreateMockSpecialist("first", ["first"]);
+        ISpecialistAgent second = Fixtures.AgentTestFixtures.CreateMockSpecialist("second", ["second"]);
+        Func<Task> call = caller switch
+        {
+            "council" => async () => await new Api.Consensus.ConsensusOrchestrator(
+                [], client, definition, definition,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<Api.Consensus.ConsensusOrchestrator>.Instance)
+                .ConveneAsync("test-brand", null),
+            "scorecard" => async () => await new Api.Scorecard.ScorecardOrchestrator(
+                [], client, definition,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<Api.Scorecard.ScorecardOrchestrator>.Instance)
+                .GenerateAsync([]),
+            "escalation" => async () => await new Api.Escalation.EscalationOrchestrator(
+                [first, second], client, definition,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<Api.Escalation.EscalationOrchestrator>.Instance)
+                .EscalateAsync(new Contracts.ChatRequest("Analyze"),
+                    new RoutingDecision("first", "first", 0.9, ["first", "second"])),
+            "planner" => async () => await new Api.Agents.Planning.PlanBuilder(
+                client, definition, new Api.Persistence.PlanPersistenceOptions(),
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<Api.Agents.Planning.PlanBuilder>.Instance)
+                .BuildAsync("Analyze", [first], ["first"], CancellationToken.None),
+            "memory" => async () => await new Api.Memory.MemoryExtractionService(client,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<Api.Memory.MemoryExtractionService>.Instance)
+                .ExtractAsync("test-user", "Analyze", "Test answer"),
+            "streaming-middleware" => async () =>
+            {
+                var hub = new Mock<Microsoft.AspNetCore.SignalR.IHubContext<Api.Hubs.StreamingHub>>();
+                var clients = new Mock<Microsoft.AspNetCore.SignalR.IHubClients>();
+                clients.Setup(c => c.Group(It.IsAny<string>())).Returns(Mock.Of<Microsoft.AspNetCore.SignalR.IClientProxy>());
+                hub.Setup(h => h.Clients).Returns(clients.Object);
+                var middleware = new Api.Middleware.StreamingMiddleware(hub.Object,
+                    Microsoft.Extensions.Logging.Abstractions.NullLogger<Api.Middleware.StreamingMiddleware>.Instance);
+                await middleware.StreamResponseAsync(client, [new ChatMessage(ChatRole.User, "Analyze")],
+                    null, "test-session", "specialist");
+            }
+            ,
+            _ => async () =>
+            {
+                var pipeline = new Api.Agents.AgentExecutionPipeline(
+                    client, Fixtures.AgentTestFixtures.CreateMockHubContext(), new ConfigurationBuilder().Build(),
+                    Microsoft.Extensions.Logging.Abstractions.NullLogger<Api.Agents.AgentExecutionPipeline>.Instance);
+                var context = new Api.Agents.AgentExecutionContext
+                {
+                    AgentName = "specialist",
+                    SystemPrompt = "Analyze",
+                    Temperature = 0.1f,
+                    ModelName = PrimaryDeployment,
+                    Tools = [],
+                    Request = new Contracts.ChatRequest("Analyze"),
+                };
+                if (caller == "specialist-progress")
+                    await pipeline.ExecuteWithProgressAsync(context);
+                else
+                    await pipeline.ExecuteAsync(context);
+            }
+        };
+
+        AzureAiGatewayException failure = (await call.Should().ThrowAsync<AzureAiGatewayException>()).Which;
+        if (filtered)
+            failure.InnerException.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("filtered");
+        AssertStandaloneRequest(handler.Requests.Should().ContainSingle().Subject, PrimaryDeployment);
+    }
+
+    [Fact]
+    public async Task AzureAiGateway_Streaming_FilteredTerminalChunkDoesNotCompleteNormally()
+    {
+        var handler = new RecordingHandler(_ => Respond(HttpStatusCode.OK,
+            ChunkEvent(new { role = "assistant", content = "" }, null)
+            + ChunkEvent(new { }, "content_filter") + "data: [DONE]\n\n", "text/event-stream", []));
+        using IChatClient client = CreateStandaloneFactory(handler, new FakeTokenCredential(DummyBearerToken))
+            .CreateIChatClient(PrimaryDeployment);
+
+        Func<Task> read = async () =>
+        {
+            await foreach (ChatResponseUpdate _ in client.GetStreamingResponseAsync("hi")) { }
+        };
+        AzureAiGatewayException failure = (await read.Should().ThrowAsync<AzureAiGatewayException>()).Which;
+        failure.InnerException.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("filtered");
+        handler.Requests.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task AzureAiGateway_EmptyAssistantTextInToolRoundStillInvokesToolAndReturnsFinalAnswer()
+    {
+        var handler = new RecordingHandler(attempt => attempt == 1
+            ? FinishCompletion(new
+            {
+                role = "assistant",
+                content = (string?)null,
+                tool_calls = new[] { new { id = "call_1", type = "function", function = new { name = "inventory", arguments = "{}" } } },
+            }, "tool_calls")
+            : Completion("Seven in stock."));
+        using IChatClient client = CreateStandaloneFactory(handler, new FakeTokenCredential(DummyBearerToken))
+            .CreateIChatClient(PrimaryDeployment).AsBuilder().UseFunctionInvocation().Build();
+
+        ChatResponse response = await client.GetResponseAsync("How many?", new ChatOptions
+        {
+            Tools = [AIFunctionFactory.Create(() => "inventory=7", "inventory")],
+        });
+
+        response.Text.Should().Contain("Seven in stock.");
+        handler.Requests.Should().HaveCount(2);
+        handler.Requests[1].Body.Should().Contain("inventory=7");
+    }
+
+    [Theory]
+    [InlineData(429)]
+    [InlineData(503)]
+    public async Task AzureAiGateway_TransientErrors_RetryOnlyTheConfiguredV1Endpoint_ThenFail(int status)
+    {
+        var handler = new RecordingHandler(_ => Failure((HttpStatusCode)status, ("Retry-After", "0")));
+        IChatClient client = CreateStandaloneFactory(handler, new FakeTokenCredential(DummyBearerToken))
+            .CreateIChatClient(PrimaryDeployment);
+
+        Func<Task> call = async () => await client.GetResponseAsync("hi");
+
+        await call.Should().ThrowAsync<AzureAiGatewayException>();
+        handler.Requests.Should().HaveCount(3);
+        foreach (RecordedRequest request in handler.Requests)
+            AssertStandaloneRequest(request, PrimaryDeployment);
+    }
+
+    internal static IChatClient StandaloneClientForTransport(HttpMessageHandler handler) =>
+        CreateStandaloneFactory(handler, new FakeTokenCredential(DummyBearerToken)).CreateIChatClient(PrimaryDeployment);
+
+    private static OpenAiChatClientFactory CreateStandaloneFactory(HttpMessageHandler handler, TokenCredential credential)
+    {
+        IConfiguration config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["OpenAI:GatewayMode"] = "AzureAIGateway",
+            ["OpenAI:Endpoint"] = StandaloneEndpoint + "/",
+            ["OpenAI:Deployment"] = PrimaryDeployment,
+            ["OpenAI:RouterDeployment"] = RouterDeployment,
+            ["OpenAI:UseManagedIdentity"] = "false",
+            ["OpenAI:ApiKey"] = "unused-backend-key",
+            ["OpenAI:ApimSubscriptionKey"] = "unused-subscription-key",
+        }).Build();
+        return new OpenAiChatClientFactory(OpenAiConnectionSettings.Load(config, CreateEnvironment(false)),
+            new HttpClientPipelineTransport(new HttpClient(handler)), credential);
+    }
+
+    private static void AssertStandaloneRequest(RecordedRequest request, string alias)
+    {
+        request.Method.Should().Be("POST");
+        request.Uri.Should().Be(StandaloneEndpoint + "/chat/completions");
+        request.Json().GetProperty("model").GetString().Should().Be(alias);
+        request.Header("Authorization").Should().Be($"Bearer {DummyBearerToken}");
+        request.Header("api-key").Should().BeNull();
+        request.Header("Ocp-Apim-Subscription-Key").Should().BeNull();
+        request.Header("x-api-key").Should().BeNull();
+    }
+
+    [Fact]
+    public async Task AzureAiGateway_CredentialFailure_DoesNotUseConfiguredKeysOrSendAnyRequest()
+    {
+        var handler = new RecordingHandler(_ => Completion("must not be used"));
+        var credential = new FakeTokenCredential("", new Azure.Identity.AuthenticationFailedException("No credential available."));
+        IChatClient client = CreateStandaloneFactory(handler, credential).CreateIChatClient(PrimaryDeployment);
+
+        Func<Task> call = async () => await client.GetResponseAsync("hi");
+
+        await call.Should().ThrowAsync<AzureAiGatewayException>();
+        handler.Requests.Should().BeEmpty();
+        credential.RequestedScopes.Should().NotBeEmpty().And.OnlyContain(
+            scopes => scopes.SequenceEqual(new[] { "https://ai.gateway.azure.com/.default" }));
+    }
 
     [Fact]
     public async Task CompleteChatAsync_PostsToTheGatewayDeploymentRoute_WithApiKeyHeader_AndParsesTheCompletion()
@@ -378,13 +661,12 @@ public sealed class OpenAiChatClientFactoryTests
         string? directKey = null,
         TokenCredential? credential = null)
     {
-        var settings = OpenAiConnectionSettings.Load(
-            CreateConfig(endpoint, useManagedIdentity, directKey, apimKey),
-            CreateEnvironment(isDevelopment: false));
+        IConfiguration config = CreateConfig(endpoint, useManagedIdentity, directKey, apimKey);
+        config[GatewayModeSettings.ConfigKey] = "Apim";
+        var settings = OpenAiConnectionSettings.Load(config, CreateEnvironment(isDevelopment: false));
 
         return new OpenAiChatClientFactory(
             settings,
-            GatewayMode.Apim,
             new HttpClientPipelineTransport(new HttpClient(handler)),
             credential);
     }
@@ -417,7 +699,10 @@ public sealed class OpenAiChatClientFactoryTests
     private static string JoinText(IEnumerable<StreamingChatCompletionUpdate> updates) =>
         string.Concat(updates.SelectMany(update => update.ContentUpdate).Select(part => part.Text));
 
-    private static HttpResponseMessage Completion(string text, params (string Name, string Value)[] headers) =>
+    internal static HttpResponseMessage Completion(string text, params (string Name, string Value)[] headers) =>
+        FinishCompletion(new { role = "assistant", content = text }, "stop", headers);
+
+    private static HttpResponseMessage FinishCompletion(object message, string reason, params (string Name, string Value)[] headers) =>
         Respond(
             HttpStatusCode.OK,
             JsonSerializer.Serialize(new
@@ -426,7 +711,7 @@ public sealed class OpenAiChatClientFactoryTests
                 @object = "chat.completion",
                 created = 1_700_000_000,
                 model = "gpt-test",
-                choices = new[] { new { index = 0, message = new { role = "assistant", content = text }, finish_reason = "stop" } },
+                choices = new[] { new { index = 0, message, finish_reason = reason } },
                 usage = new { prompt_tokens = 9, completion_tokens = 5, total_tokens = 14 }
             }),
             "application/json",
@@ -569,14 +854,14 @@ public sealed class OpenAiChatClientFactoryTests
         }
     }
 
-    private sealed class FakeTokenCredential(string token) : TokenCredential
+    private sealed class FakeTokenCredential(string token, Exception? failure = null) : TokenCredential
     {
         public List<string[]> RequestedScopes { get; } = [];
 
         public override AccessToken GetToken(TokenRequestContext requestContext, CancellationToken cancellationToken)
         {
             RequestedScopes.Add(requestContext.Scopes);
-            return new AccessToken(token, DateTimeOffset.UtcNow.AddHours(1));
+            return failure is not null ? throw failure : new AccessToken(token, DateTimeOffset.UtcNow.AddHours(1));
         }
 
         public override ValueTask<AccessToken> GetTokenAsync(TokenRequestContext requestContext, CancellationToken cancellationToken) =>
