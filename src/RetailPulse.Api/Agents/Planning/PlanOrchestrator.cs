@@ -52,9 +52,12 @@ public sealed class PlanOrchestrator
 
     public async Task<PlanOrchestrationResult> RunAsync(
         PlanOrchestrationInput input,
-        CancellationToken ct)
+        CancellationToken callerCt,
+        CancellationToken requestDeadline = default)
     {
         ArgumentNullException.ThrowIfNull(input);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(callerCt, requestDeadline);
+        CancellationToken ct = linked.Token;
 
         string planId = Guid.NewGuid().ToString("N");
         DateTimeOffset createdAt = DateTimeOffset.UtcNow;
@@ -191,18 +194,21 @@ public sealed class PlanOrchestrator
             SpecialistLookup = input.SpecialistLookup,
         };
 
-        PlanExecutionOutcome outcome = await _executor.ExecuteAsync(executionRequest, ct).ConfigureAwait(false);
+        PlanExecutionOutcome outcome = await _executor.ExecuteAsync(executionRequest, callerCt, requestDeadline).ConfigureAwait(false);
 
         return new PlanOrchestrationResult(
             PlanId: planId,
             Status: outcome.Status,
-            Reply: BuildFinalReply(outcome),
+            Reply: outcome.FailureReply ?? BuildFinalReply(outcome),
             DurationMs: outcome.DurationMs,
             InputTokens: (effectivePlan.InputTokens ?? 0) + outcome.Steps.Sum(s => s.InputTokens),
             OutputTokens: (effectivePlan.OutputTokens ?? 0) + outcome.Steps.Sum(s => s.OutputTokens),
             TotalTokens: (effectivePlan.TotalTokens ?? 0) + outcome.Steps.Sum(s => s.TotalTokens),
             Steps: outcome.Steps,
-            FailureReason: outcome.FailureReason);
+            FailureReason: outcome.FailureReason)
+        {
+            TimedOut = outcome.TimedOut,
+        };
     }
 
     /// <summary>
@@ -298,13 +304,7 @@ public sealed class PlanOrchestrator
 
         if (sb.Length == 0)
         {
-            sb.Append(outcome.Status switch
-            {
-                PlanStatus.Failed => "The plan-first orchestrator was unable to produce a reply. " +
-                    (outcome.FailureReason ?? "One or more steps failed."),
-                PlanStatus.Cancelled => "The plan-first orchestrator was cancelled before producing a reply.",
-                _ => "The plan-first orchestrator produced no output.",
-            });
+            sb.Append("The plan-first orchestrator produced no output.");
         }
 
         return sb.ToString();
@@ -377,8 +377,7 @@ public sealed record PlanOrchestrationInput
 /// <summary>
 /// Result returned to the chat endpoint. Either terminal (Completed / Failed
 /// / Cancelled / Unusable) or suspended (AwaitingReview / AwaitingClarification).
-/// The endpoint returns 202 for the suspended shape, 200 for the terminal
-/// shape — see <see cref="Endpoints.ChatEndpoints"/>.
+/// The endpoint returns 202 for suspension and a non-success status for failed execution.
 /// </summary>
 public sealed record PlanOrchestrationResult(
     string PlanId,
@@ -391,6 +390,8 @@ public sealed record PlanOrchestrationResult(
     IReadOnlyList<PlanStepResult> Steps,
     string? FailureReason)
 {
+    public bool TimedOut { get; init; }
+
     /// <summary>
     /// Set when the plan is waiting for reviewer input. Non-null implies
     /// <see cref="Status"/> is <c>PlanStatus.AwaitingReview</c>.

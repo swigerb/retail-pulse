@@ -334,6 +334,7 @@ registry or an approved populated provider mirror/cache:
 & .\infra\terraform\Prepare.ps1
 & .\infra\terraform\Test-PreparedBaseline.ps1
 & .\infra\terraform\Test-GatewayContract.ps1
+& .\infra\terraform\Test-StandaloneGatewayInputs.ps1 # providerless plans: name length and caller type
 terraform fmt -check -recursive infra\terraform
 Set-Location infra\terraform
 terraform init -backend=false

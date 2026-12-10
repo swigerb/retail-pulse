@@ -49,6 +49,7 @@ public sealed class PlanExecutor
     private readonly PlanPersistenceOptions _options;
     private readonly ILogger<PlanExecutor> _logger;
     private readonly TokenPricing _pricing;
+    private readonly TimeProvider _clock;
     private readonly PlanClarifier? _clarifier;
     private readonly PlanReviewCoordinator? _reviewCoordinator;
     private readonly IExecutionCancellationRegistry? _cancellationRegistry;
@@ -69,7 +70,8 @@ public sealed class PlanExecutor
         PlanClarifier? clarifier = null,
         PlanReviewCoordinator? reviewCoordinator = null,
         IExecutionCancellationRegistry? cancellationRegistry = null,
-        TokenPricing? pricing = null)
+        TokenPricing? pricing = null,
+        TimeProvider? clock = null)
     {
         _planStore = planStore ?? throw new ArgumentNullException(nameof(planStore));
         _costTracker = costTracker ?? throw new ArgumentNullException(nameof(costTracker));
@@ -77,6 +79,7 @@ public sealed class PlanExecutor
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _pricing = pricing ?? _emptyPricing;
+        _clock = clock ?? TimeProvider.System;
         _clarifier = clarifier;
         _reviewCoordinator = reviewCoordinator;
         _cancellationRegistry = cancellationRegistry;
@@ -107,11 +110,13 @@ public sealed class PlanExecutor
     /// </summary>
     public async Task<PlanExecutionOutcome> ExecuteAsync(
         PlanExecutionRequest execution,
-        CancellationToken ct)
+        CancellationToken ct,
+        CancellationToken requestDeadline = default)
     {
         ArgumentNullException.ThrowIfNull(execution);
 
         var stepResults = new List<PlanStepResult>(execution.Plan.Steps.Count);
+        int lastStartedStep = -1;
         var stepCosts = new ConcurrentBag<decimal>();
         Exception? gatewayFailure = null;
         var planSw = Stopwatch.StartNew();
@@ -157,6 +162,7 @@ public sealed class PlanExecutor
                 id: executorId,
                 handlerAsync: async (message, context, stepCt) =>
                 {
+                    lastStartedStep = stepIndex;
                     PlanStepResult result;
                     try
                     {
@@ -243,9 +249,8 @@ public sealed class PlanExecutor
 
         // Overall plan timeout: prevents a rogue specialist from stalling the
         // whole request forever if the per-step timeout was set generously.
-        using var planCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        if (_options.PlanTimeout > TimeSpan.Zero)
-            planCts.CancelAfter(_options.PlanTimeout);
+        using CancellationTokenSource deadline = CreateDeadline(_options.PlanTimeout);
+        using var planCts = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token, requestDeadline);
 
         // Register the plan CTS for user-initiated cancellation (issue #92).
         // Scope = "plan" keyed on the plan id so POST /api/plans/{planId}/cancel
@@ -260,6 +265,7 @@ public sealed class PlanExecutor
 
         string terminalStatus = PlanStatus.Completed;
         string? failureReason = null;
+        bool timedOut = false;
 
         try
         {
@@ -276,23 +282,27 @@ public sealed class PlanExecutor
             // The workflow yields a PlanTerminalMessage; we already track terminality
             // from the step results, so simply reading run status is enough.
             _ = await run.GetStatusAsync(planCts.Token).ConfigureAwait(false);
+            planCts.Token.ThrowIfCancellationRequested();
             // The workflow can represent a handler exception as a failed run instead of throwing.
             if (gatewayFailure is not null)
             {
                 System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(gatewayFailure).Throw();
             }
         }
-        catch (OperationCanceledException) when (planCts.IsCancellationRequested && !ct.IsCancellationRequested)
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested
+            && (deadline.IsCancellationRequested || requestDeadline.IsCancellationRequested))
         {
             terminalStatus = PlanStatus.Failed;
-            failureReason = "plan exceeded overall timeout";
-            _logger.LogWarning("Plan {PlanId} timed out after {Timeout}.", execution.PlanId, _options.PlanTimeout);
+            timedOut = true;
+            failureReason = requestDeadline.IsCancellationRequested ? "plan exceeded request timeout" : "plan exceeded overall timeout";
+            _logger.LogWarning("Plan {PlanId} timed out: {Reason}.", execution.PlanId, failureReason);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (planCts.IsCancellationRequested)
         {
             terminalStatus = PlanStatus.Cancelled;
             failureReason = "cancelled by caller";
-            throw;
+            if (ct.IsCancellationRequested)
+                throw;
         }
         catch (Exception ex)
         {
@@ -338,15 +348,23 @@ public sealed class PlanExecutor
                 failureReason = null;
             }
 
-            // Any steps we haven't yet observed must have been skipped by the workflow halt.
+            // A plan-wide deadline or caller abort interrupts an attempted step;
+            // only the unstarted tail was actually skipped.
             for (int i = stepResults.Count; i < execution.Plan.Steps.Count; i++)
             {
+                string status = (i == lastStartedStep, timedOut, terminalStatus) switch
+                {
+                    (true, true, _) => PlanStepStatus.TimedOut,
+                    (true, _, PlanStatus.Cancelled) => PlanStepStatus.Cancelled,
+                    _ => PlanStepStatus.Skipped,
+                };
                 await _planStore.UpdateStepAsync(new PlanStepUpdate
                 {
                     StepId = execution.StepIds[i],
                     PlanId = execution.PlanId,
                     Subject = execution.Subject,
-                    Status = PlanStepStatus.Skipped,
+                    Status = status,
+                    Error = status == PlanStepStatus.Skipped ? null : failureReason,
                     CompletedAt = DateTimeOffset.UtcNow,
                 }, CancellationToken.None).ConfigureAwait(false);
             }
@@ -381,10 +399,14 @@ public sealed class PlanExecutor
             Steps: stepResults,
             DurationMs: planSw.ElapsedMilliseconds)
         {
+            TimedOut = timedOut || stepResults.Any(s => s.Status == PlanStepStatus.TimedOut),
             ClarificationHandle = suspension.ClarificationHandle,
             ReviewHandle = suspension.ReviewHandle,
         };
     }
+
+    private CancellationTokenSource CreateDeadline(TimeSpan timeout) =>
+        new(timeout > TimeSpan.Zero ? timeout : Timeout.InfiniteTimeSpan, _clock);
 
     private async Task<PlanStepResult> RunOneStepAsync(
         PlanExecutionRequest execution,
@@ -487,9 +509,8 @@ public sealed class PlanExecutor
             // "…as a bar chart" overrides the user's "create a table …" (issue #172).
             OriginalMessage: message.Request);
 
-        using var stepCts = CancellationTokenSource.CreateLinkedTokenSource(workflowCt);
-        if (_options.StepTimeout > TimeSpan.Zero)
-            stepCts.CancelAfter(_options.StepTimeout);
+        using CancellationTokenSource stepDeadline = CreateDeadline(_options.StepTimeout);
+        using var stepCts = CancellationTokenSource.CreateLinkedTokenSource(workflowCt, stepDeadline.Token);
 
         ChatResponse? response = null;
         string status = PlanStepStatus.Completed;
@@ -497,9 +518,11 @@ public sealed class PlanExecutor
 
         try
         {
-            response = await specialist.HandleAsync(scopedRequest, stepCts.Token).ConfigureAwait(false);
+            ChatResponse completed = await specialist.HandleAsync(scopedRequest, stepCts.Token).ConfigureAwait(false);
+            stepCts.Token.ThrowIfCancellationRequested();
+            response = completed;
         }
-        catch (OperationCanceledException) when (stepCts.IsCancellationRequested && !workflowCt.IsCancellationRequested)
+        catch (OperationCanceledException) when (stepDeadline.IsCancellationRequested && !workflowCt.IsCancellationRequested)
         {
             status = PlanStepStatus.TimedOut;
             error = $"step {stepIndex} timed out after {_options.StepTimeout}";
@@ -892,6 +915,17 @@ public sealed record PlanExecutionOutcome(
     IReadOnlyList<PlanStepResult> Steps,
     long DurationMs)
 {
+    public bool TimedOut { get; init; }
+
+    // Keep diagnostics and partial results in the plan store, not in an answer.
+    public string? FailureReply => Status switch
+    {
+        PlanStatus.Failed when TimedOut => "The plan timed out before it could finish.",
+        PlanStatus.Failed => "The plan failed before it could finish.",
+        PlanStatus.Cancelled => "The plan was cancelled.",
+        _ => null,
+    };
+
     /// <summary>
     /// Set when the executor paused a plan for a mid-plan clarification
     /// ([[CLARIFY]] step marker). Non-null implies <see cref="Status"/> is

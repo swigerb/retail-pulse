@@ -732,6 +732,20 @@ describe('planReducer selectors', () => {
 });
 
 describe('isFailureTerminalReason (issue #298)', () => {
+  it.each([
+    ['PlanReviewReplanFailed', 'failed'],
+    ['PlanExecutionFailed', 'failed'],
+    ['PlanExecutionCancelled', 'cancelled'],
+  ])('does not present %s as a completed answer', (terminalReason, expected) => {
+    const pending = planReducer(initialPlanState, {
+      type: 'PLAN_STARTED', planId: 'p', request: 'q', status: 'awaiting_review',
+    });
+    const final = planReducer(pending, {
+      type: 'PLAN_FINAL', planId: 'p', reply: 'The plan stopped.', terminalReason,
+    });
+    expect(final.active?.status).toBe(expected);
+  });
+
   it('classifies every reducer failure reason as a failure', () => {
     for (const r of PLAN_FAILURE_TERMINAL_REASONS) {
       expect(isFailureTerminalReason(r)).toBe(true);

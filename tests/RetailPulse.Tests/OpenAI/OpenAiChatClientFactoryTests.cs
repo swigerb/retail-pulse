@@ -141,9 +141,13 @@ public sealed class OpenAiChatClientFactoryTests
     [InlineData("streaming-middleware")]
     [InlineData("specialist")]
     [InlineData("specialist-progress")]
-    public async Task AzureAiGateway_ActiveModelCallers_PropagateHttpFailureWithoutSyntheticSynthesis(string caller)
+    [InlineData("specialist", true)]
+    [InlineData("specialist-progress", true)]
+    public async Task AzureAiGateway_ActiveModelCallers_PropagateFailureWithoutSyntheticSynthesis(string caller, bool filtered = false)
     {
-        var handler = new RecordingHandler(_ => Failure(HttpStatusCode.Unauthorized));
+        var handler = new RecordingHandler(_ => filtered
+            ? FinishCompletion(new { role = "assistant", content = "" }, "content_filter")
+            : Failure(HttpStatusCode.Unauthorized));
         IChatClient client = CreateStandaloneFactory(handler, new FakeTokenCredential(DummyBearerToken))
             .CreateIChatClient(PrimaryDeployment);
         var definition = new Api.Models.AgentDefinition { Name = "synthesis", SystemPrompt = "Analyze the data." };
@@ -204,8 +208,52 @@ public sealed class OpenAiChatClientFactoryTests
             }
         };
 
-        await call.Should().ThrowAsync<AzureAiGatewayException>();
+        AzureAiGatewayException failure = (await call.Should().ThrowAsync<AzureAiGatewayException>()).Which;
+        if (filtered)
+            failure.InnerException.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("filtered");
         AssertStandaloneRequest(handler.Requests.Should().ContainSingle().Subject, PrimaryDeployment);
+    }
+
+    [Fact]
+    public async Task AzureAiGateway_Streaming_FilteredTerminalChunkDoesNotCompleteNormally()
+    {
+        var handler = new RecordingHandler(_ => Respond(HttpStatusCode.OK,
+            ChunkEvent(new { role = "assistant", content = "" }, null)
+            + ChunkEvent(new { }, "content_filter") + "data: [DONE]\n\n", "text/event-stream", []));
+        using IChatClient client = CreateStandaloneFactory(handler, new FakeTokenCredential(DummyBearerToken))
+            .CreateIChatClient(PrimaryDeployment);
+
+        Func<Task> read = async () =>
+        {
+            await foreach (ChatResponseUpdate _ in client.GetStreamingResponseAsync("hi")) { }
+        };
+        AzureAiGatewayException failure = (await read.Should().ThrowAsync<AzureAiGatewayException>()).Which;
+        failure.InnerException.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("filtered");
+        handler.Requests.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task AzureAiGateway_EmptyAssistantTextInToolRoundStillInvokesToolAndReturnsFinalAnswer()
+    {
+        var handler = new RecordingHandler(attempt => attempt == 1
+            ? FinishCompletion(new
+            {
+                role = "assistant",
+                content = (string?)null,
+                tool_calls = new[] { new { id = "call_1", type = "function", function = new { name = "inventory", arguments = "{}" } } },
+            }, "tool_calls")
+            : Completion("Seven in stock."));
+        using IChatClient client = CreateStandaloneFactory(handler, new FakeTokenCredential(DummyBearerToken))
+            .CreateIChatClient(PrimaryDeployment).AsBuilder().UseFunctionInvocation().Build();
+
+        ChatResponse response = await client.GetResponseAsync("How many?", new ChatOptions
+        {
+            Tools = [AIFunctionFactory.Create(() => "inventory=7", "inventory")],
+        });
+
+        response.Text.Should().Contain("Seven in stock.");
+        handler.Requests.Should().HaveCount(2);
+        handler.Requests[1].Body.Should().Contain("inventory=7");
     }
 
     [Theory]
@@ -225,7 +273,10 @@ public sealed class OpenAiChatClientFactoryTests
             AssertStandaloneRequest(request, PrimaryDeployment);
     }
 
-    private static OpenAiChatClientFactory CreateStandaloneFactory(RecordingHandler handler, TokenCredential credential)
+    internal static IChatClient StandaloneClientForTransport(HttpMessageHandler handler) =>
+        CreateStandaloneFactory(handler, new FakeTokenCredential(DummyBearerToken)).CreateIChatClient(PrimaryDeployment);
+
+    private static OpenAiChatClientFactory CreateStandaloneFactory(HttpMessageHandler handler, TokenCredential credential)
     {
         IConfiguration config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
@@ -648,7 +699,10 @@ public sealed class OpenAiChatClientFactoryTests
     private static string JoinText(IEnumerable<StreamingChatCompletionUpdate> updates) =>
         string.Concat(updates.SelectMany(update => update.ContentUpdate).Select(part => part.Text));
 
-    private static HttpResponseMessage Completion(string text, params (string Name, string Value)[] headers) =>
+    internal static HttpResponseMessage Completion(string text, params (string Name, string Value)[] headers) =>
+        FinishCompletion(new { role = "assistant", content = text }, "stop", headers);
+
+    private static HttpResponseMessage FinishCompletion(object message, string reason, params (string Name, string Value)[] headers) =>
         Respond(
             HttpStatusCode.OK,
             JsonSerializer.Serialize(new
@@ -657,7 +711,7 @@ public sealed class OpenAiChatClientFactoryTests
                 @object = "chat.completion",
                 created = 1_700_000_000,
                 model = "gpt-test",
-                choices = new[] { new { index = 0, message = new { role = "assistant", content = text }, finish_reason = "stop" } },
+                choices = new[] { new { index = 0, message, finish_reason = reason } },
                 usage = new { prompt_tokens = 9, completion_tokens = 5, total_tokens = 14 }
             }),
             "application/json",

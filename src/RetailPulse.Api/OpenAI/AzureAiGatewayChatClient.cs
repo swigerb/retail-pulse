@@ -17,14 +17,18 @@ internal sealed class AzureAiGatewayChatClient(IChatClient innerClient) : Delega
     public override async Task<ChatResponse> GetResponseAsync(
         IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
     {
+        ChatResponse response;
         try
         {
-            return await base.GetResponseAsync(messages, options, cancellationToken).ConfigureAwait(false);
+            response = await base.GetResponseAsync(messages, options, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             throw new AzureAiGatewayException(ex);
         }
+
+        ThrowIfFiltered(response.FinishReason);
+        return response;
     }
 
     public override async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
@@ -50,7 +54,19 @@ internal sealed class AzureAiGatewayChatClient(IChatClient innerClient) : Delega
                 yield break;
             }
 
-            yield return enumerator.Current;
+            ChatResponseUpdate update = enumerator.Current;
+            ThrowIfFiltered(update.FinishReason);
+            yield return update;
+        }
+    }
+
+    private static void ThrowIfFiltered(ChatFinishReason? reason)
+    {
+        // A filtered completion can be HTTP 200. Empty text alone isn't a failure:
+        // the model may have requested a tool instead of producing its final answer.
+        if (reason == ChatFinishReason.ContentFilter)
+        {
+            throw new AzureAiGatewayException(new InvalidOperationException("The gateway filtered the completion."));
         }
     }
 }
