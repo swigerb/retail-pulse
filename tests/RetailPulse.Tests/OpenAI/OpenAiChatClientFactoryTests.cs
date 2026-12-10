@@ -163,7 +163,7 @@ public sealed class OpenAiChatClientFactoryTests
                 [first, second], client, definition,
                 Microsoft.Extensions.Logging.Abstractions.NullLogger<Api.Escalation.EscalationOrchestrator>.Instance)
                 .EscalateAsync(new Contracts.ChatRequest("Analyze"),
-                    new Contracts.Routing.RoutingDecision("first", "first", 0.9, ["first", "second"])),
+                    new RoutingDecision("first", "first", 0.9, ["first", "second"])),
             "planner" => async () => await new Api.Agents.Planning.PlanBuilder(
                 client, definition, new Api.Persistence.PlanPersistenceOptions(),
                 Microsoft.Extensions.Logging.Abstractions.NullLogger<Api.Agents.Planning.PlanBuilder>.Instance)
