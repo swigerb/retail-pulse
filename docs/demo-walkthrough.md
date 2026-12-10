@@ -4,13 +4,15 @@
 
 This guide walks you through presenting Retail Pulse to stakeholders. Total demo time: **~25 minutes** (Acts 0–5: ~12 min, Acts 6–10: ~16 min). Pick Acts based on audience — Acts 1–5 for data platform teams, Acts 6–10 for enterprise architecture and AI governance audiences.
 
+**Gateway used in this walkthrough: Azure API Management (APIM).** The Control Room scenarios demonstrate policies on that APIM service. To demonstrate the separate Azure AI Gateway resource, use its [browser verification procedure](standalone-ai-gateway-operator-guide.md#prove-a-browser-turn-used-the-gateway). See the [gateway comparison](../README.md#azure-ai-gateway-vs-azure-api-management) for what each demonstration proves.
+
 ---
 
 ## Prerequisites
 
 - [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0)
 - [Node.js 20.19+, 22.13+, or 24+](https://nodejs.org/) (the frontend tests need 22.22.2+, 24.15+, or 26+)
-- OpenAI API key (or Azure OpenAI endpoint)
+- Access to the APIM inference API and its subscription key for the gateway demo
 - A modern browser (Edge or Chrome recommended)
 - **For Act 2 (multi-agent delegation):** Foundry Shipment Agent must be enabled (`FoundryAgent:Enabled: true` in configuration)
 
@@ -18,19 +20,9 @@ This guide walks you through presenting Retail Pulse to stakeholders. Total demo
 
 ## Quick Start (30 seconds)
 
-### 1. Configure your API key
+### 1. Configure the APIM connection
 
-```bash
-# From the repo root
-dotnet user-secrets set "OpenAI:ApiKey" "sk-your-key-here" --project src/RetailPulse.Api
-```
-
-For Azure OpenAI:
-
-```bash
-dotnet user-secrets set "OpenAI:ApiKey" "your-azure-api-key" --project src/RetailPulse.Api
-dotnet user-secrets set "OpenAI:Endpoint" "https://your-resource.openai.azure.com" --project src/RetailPulse.Api
-```
+Follow the [APIM steps in the quick start](../README.md#3-configure-the-api-for-one-gateway). A direct Azure OpenAI account endpoint would bypass the policies this walkthrough demonstrates.
 
 ### 2. Start everything
 

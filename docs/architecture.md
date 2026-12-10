@@ -34,7 +34,7 @@ When a user asks a question like *"Compare depletion trends across all regions"*
 
 ```
 Browser (ChatPanel) → POST /api/chat → RetailPulseAgent
-  → Azure OpenAI (via APIM AI Gateway) → model selects tools
+  → configured inference gateway (APIM or standalone Azure AI Gateway) → Foundry model selects tools
   → MAF tool-calling loop → API proxy tools → MCP Server
   → RetailPulseDb (SQLite) → results back up the chain
 ```
@@ -45,7 +45,7 @@ Browser (ChatPanel) → POST /api/chat → RetailPulseAgent
 |------|-----------|-------------|
 | **1. User sends message** | `ChatPanel.tsx` | Frontend sends `POST /api/chat` with `{ message, sessionId, history }`. Conversation history (up to 10 turns) is included for context continuity. |
 | **2. Agent builds prompt** | `RetailPulseAgent.cs` | Assembles a message array: system prompt (resolved by `PromptTemplateEngine` from the active content pack's `agents.yaml` — the roster loaded into `PromptConfiguration` via `activePack.Agents` in `Program.cs`) + conversation history + current user message. Starts a `Stopwatch` to measure wall-clock duration. |
-| **3. Model inference** | Azure OpenAI via APIM | The `IChatClient` (backed by the OpenAI `ChatClient`, built by `OpenAiChatClientFactory`) sends the messages to APIM. APIM applies token limiting (default **80,000 TPM** per subscription — configurable via the `tokensPerMinute` param in `infra/modules/apim-openai-api.bicep`), emits metrics, and forwards to Azure OpenAI using managed identity. Model: `gpt-5.4-mini` (shipped deployment `gpt-5.4-mini-2026-03-17`). |
+| **3. Model inference** | Retail Pulse API → selected gateway → model | `OpenAiChatClientFactory` builds the client for one route: the APIM inference API in the hosted baseline, or an OpenAI v1 endpoint and model alias on standalone Azure AI Gateway. Both gateways use their own managed identities to call Foundry. |
 | **4. Tool selection** | Azure OpenAI | The model examines the user's question and the available tool schemas, then decides which tools to call and with what parameters. For a portfolio-wide question, it may call `GetPortfolioDepletionStats`; for a single brand, `GetDepletionStats`. |
 | **5. Tool execution loop** | MAF (`UseFunctionInvocation`) | Microsoft.Extensions.AI middleware intercepts each tool call. It invokes the registered `AITool` implementation, captures the result, and sends it back to the model. The model may call additional tools or generate its final response. Tools execute sequentially within a single turn. |
 | **6. API proxy call** | e.g., `DepletionStatsTool.cs` | Each tool is an HTTP proxy. It calls the MCP Server's REST endpoint (e.g., `GET /api/depletion-stats?brand=X&region=Y&period=Z`). If the MCP Server is unreachable, the tool returns hardcoded fallback data and logs a warning. |
@@ -155,12 +155,12 @@ captured in [`ADR-007: MAF agent primitives for specialist/router/council execut
 | **SignalR for telemetry** | Real-time span streaming without polling. WebSocket transport for low latency. Graceful fallback to Server-Sent Events. |
 | **Component architecture** | `ChatPanel` (input/output), `TelemetryPanel` (metrics), `SpanTimeline` (visual trace) — each independently testable. |
 
-### Azure API Management — AI Gateway
+### Inference gateway selection
 
 | Decision | Rationale |
 |----------|-----------|
-| **Why APIM for AI?** | Token metering per team/department. Rate limiting prevents runaway costs. Content safety policies. Complete audit trail for compliance. |
-| **First-class in `azd up`** | Provisioned by `infra/modules/apim.bicep` + `infra/modules/apim-openai-api.bicep`; a mandatory post-provision verifier (`scripts/Verify-ApimAiGateway.ps1`) asserts every AI Gateway invariant on the live resource and fails `azd up` if any is missing. The app can still be pointed directly at Azure OpenAI for local debugging, but the deployed stack always routes through APIM. |
+| **Why APIM in `azd up`?** | The hosted demo exercises APIM subscription policies, scoped token budgets and diagnostics. `scripts/Verify-ApimAiGateway.ps1` verifies that APIM configuration, not the standalone resource. |
+| **Why choose standalone Azure AI Gateway?** | A dedicated AI resource publishes the Foundry deployment behind a stable alias. The app authenticates with Entra ID and needs no APIM subscription key. The MCP tool path stays unchanged. See the [comparison and deployment choices](../README.md#azure-ai-gateway-vs-azure-api-management). |
 
 ---
 
@@ -182,11 +182,11 @@ captured in [`ADR-007: MAF agent primitives for specialist/router/council execut
 
 ## APIM AI Gateway Pattern
 
-Retail Pulse uses Azure API Management as an AI Gateway following the [Azure-Samples/AI-Gateway](https://github.com/Azure-Samples/AI-Gateway) pattern.
+The request flow below is specific to the default [Azure API Management integration](ai-gateway-integration.md). For the standalone route and its OpenAI v1 request format, see [Connect the API](standalone-ai-gateway-operator-guide.md#connect-the-api).
 
 ### Request Flow
 
-1. **RetailPulse API** sends chat completion requests to APIM using the Azure OpenAI SDK
+1. **RetailPulse API** sends chat completion requests to the deployment-style route on APIM using the OpenAI chat client
 2. **APIM** validates the `api-key` header (subscription key)
 3. **AI Gateway policies** apply (see [`infra/modules/apim-openai-policy.xml`](../infra/modules/apim-openai-policy.xml)):
    - `llm-token-limit`: Rate limits to **80,000 tokens per minute** per subscription (one counter per store/channel/application/B2B scope, see [token-budgets.md](token-budgets.md)) by default (`tokensPerMinute` param in `infra/modules/apim-openai-api.bicep`)

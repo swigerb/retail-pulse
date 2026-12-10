@@ -12,6 +12,12 @@
 [![CI](https://github.com/swigerb/retail-pulse/actions/workflows/ci.yml/badge.svg)](https://github.com/swigerb/retail-pulse/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
+## Overview
+
+Ask Retail Pulse a question like *“Which brands are losing ground in the Northeast?”* A specialist agent queries retail data through Model Context Protocol (MCP) tools and explains what it finds. Charts come from the tool results, so you can trace the answer back to the data.
+
+The demo ships with fictional retailers, including Apex Retail Group. You can switch retailer scenarios with a content pack or review a multi-step plan before the agents run it.
+
 ## Quick tour
 
 <div align="center">
@@ -21,13 +27,11 @@ https://github.com/user-attachments/assets/741d0081-7631-4a04-8e51-3635c79290c2
 </div>
 
 <div align="center">
-  <sub><strong>2 min 45 s</strong> &nbsp;·&nbsp; plays inline above &nbsp;·&nbsp; <a href="https://github.com/swigerb/retail-pulse/releases/download/media-v1/retail-pulse-sizzle.mp4">1080p60 original</a><br />
-  A plain-English question routed to a specialist agent, charts generated live from real tool calls,
-  real-time agent telemetry (routing, memory, traces), APIM as the AI Gateway enforcing token limits
-  and cost accountability, and tenants configured in YAML.<br />
-  Everything shown runs against the <code>default</code> content pack - Apex Retail Group, a fictional
-  sample tenant. See the <a href="docs/demo-walkthrough.md">full demo script</a> for the long version.</sub>
+  <sub><strong>2 min 45 s</strong> · <a href="https://github.com/swigerb/retail-pulse/releases/download/media-v1/retail-pulse-sizzle.mp4">1080p60 original</a><br />
+  Follow one question from agent selection to tool calls and a chart. The tour uses Apex Retail Group, a fictional retailer, and the default APIM gateway.</sub>
 </div>
+
+<a id="demo-walkthrough"></a>
 
 ## Guided walkthrough
 
@@ -38,147 +42,35 @@ https://github.com/user-attachments/assets/7ddea518-926e-4c13-9c4b-62482a7d6675
 </div>
 
 <div align="center">
-  <sub><strong>4 min 43 s</strong> &nbsp;·&nbsp; plays inline above &nbsp;·&nbsp; <a href="https://github.com/swigerb/retail-pulse/releases/download/media-v1/retail-pulse-demo-walkthrough.mp4">1080p60 original</a><br />
-  One continuous recording of the app's built-in Demo Mode driving itself, with commentary on
-  every step: a plain-English question and the token and cost readout for the answer, a chart
-  rebuilt from the tool payload, the Health Council returning a split verdict, competitive
-  intelligence, a P&amp;L waterfall recalculating as the brand changes, store operations, every
-  brand scored across five specialist dimensions, knowledge search, the campaign planner, the
-  guardrails dashboard, published Adaptive Cards, and the running bill.<br />
-  Every prompt is submitted live against the deployed app, so the pauses are real API latency -
-  some are trimmed and some are slowed so the commentary keeps pace.</sub>
+  <sub><strong>4 min 43 s</strong> · <a href="https://github.com/swigerb/retail-pulse/releases/download/media-v1/retail-pulse-demo-walkthrough.mp4">1080p60 original</a><br />
+  Watch Demo Mode work through a chart, a split Health Council verdict, and a brand-level P&amp;L breakdown. To present it yourself, use the <a href="docs/demo-walkthrough.md">demo script</a>.</sub>
 </div>
 
-## Overview
+## Azure AI Gateway vs. Azure API Management
 
-Retail Pulse is an AI brand-intelligence platform for retail and CPG. Ask a plain-English question about depletion trends, shipment dynamics, or field sentiment; a router hands it to the right specialist agent, which calls live MCP tools and answers with charts built from the returned data.
+**Azure AI Gateway**, [announced as a standalone product at Ignite 2026](https://techcommunity.microsoft.com/blog/IntegrationsonAzureBlog/azure-ai-gateway-is-now-generally-available-ship-faster-stay-in-control/4572644), governs access to models and tools. **Azure API Management (APIM)** provides AI gateway capabilities through APIs and policies on an APIM instance. They share the `Microsoft.ApiManagement` resource provider, but they are **different Azure resource types**. The hosted Retail Pulse demo uses APIM; `azd up` does not create the standalone gateway.
 
-The backend is .NET 11 on the Microsoft Agent Framework, orchestrated by .NET Aspire. Multi-domain questions run through a plan-first workflow that a reviewer can approve, edit, reject, replan, or send back for clarification. The default deployment routes LLM calls through Azure API Management acting as an AI Gateway.
+| What differs in Retail Pulse? | Azure AI Gateway (opt-in) | APIM AI gateway (default) |
+|---|---|---|
+| When to choose it | Give apps a stable model alias and grant access to that alias with Microsoft Entra ID. | Manage inference as an API alongside other APIs, or run the demo's token budget, safety, cache and failover scenarios. |
+| Azure resource | `Microsoft.ApiManagement/aigateways` — model provider, registered model and alias | `Microsoft.ApiManagement/service` — inference API, operations, backend, subscription and policies |
+| How the API calls the model | `OpenAI:GatewayMode=AzureAIGateway`. Use the returned base ending in `/default/models/openai/v1`; the client posts to `/chat/completions` with the alias in `model`. | `OpenAI:GatewayMode=Apim`. Use the `/inference` base; the client calls `/openai/deployments/{deployment}/chat/completions` with an `api-version` query parameter. |
+| Who authenticates | Developer credential or app managed identity → gateway (role on the alias); gateway managed identity → Foundry. | In the hosted demo: app → APIM with an APIM subscription key; APIM managed identity → Foundry. |
+| What a chat turn proves | A native gateway request ID correlates the turn with a model call. It does **not** prove that an APIM policy ran. | Retail Pulse's `x-rp-gw-*` response headers report the outcomes of configured APIM policies in the Gateway Control Room. |
+| How to deploy it | [Standalone deployment and browser verification](docs/standalone-ai-gateway-operator-guide.md) · [Bicep](infra/standalone-gateway.bicep) · [Terraform](infra/terraform/standalone-gateway) | [Default `azd` deployment](docs/deployment-azd.md) · [Bicep](infra/main.bicep) · [Terraform](infra/terraform/README.md) · [APIM policies and diagnostics](docs/ai-gateway-integration.md) |
 
-For the opt-in standalone gateway dev path, see the
-[Standalone Azure AI Gateway operator guide](docs/standalone-ai-gateway-operator-guide.md):
-selection trade-offs, isolated deployment contract, settings, rollback and real-browser
-acceptance. APIM remains the default. [Deploy with Terraform](infra/terraform/README.md)
-for the Retail Pulse baseline or the optional standalone gateway.
+These are alternative **inference** routes, not successive hops. Selecting the standalone gateway does not migrate Retail Pulse's MCP tools, copy its APIM policies, or change the hosted demo. For an Azure-wide comparison beyond what this repo configures, see [Microsoft Learn: AI Gateway and Azure API Management service](https://learn.microsoft.com/azure/ai-gateway/compare-api-management-service).
 
-**What makes it different**
+## Quick start
 
-- **Agents are data, not code.** Adding a specialist is a `packs/<pack>/agents.yaml` edit — no C# change. A load-time validator refuses to start the app if a definition breaks the safety rules.
-- **Whole scenarios swap in one directory.** A content pack bundles the tenant model, agent roster, starting tasks, and knowledge corpus. Three ship with the repo: `default` (Apex Retail Group), `halcyon-pet-supply`, and `prairiehearth-craft-supply`.
-- **Charts are built from tool data, not model output.** The model writes the prose; the pipeline reconstructs the chart from the tool payload and enforces chart type, minimum marks, and portfolio coverage. When the data can't support the chart, it says so instead of rendering something misleading.
-- **Every step is visible.** A SignalR hub streams routing decisions, tool calls, memory reads, token usage, and timings to the dashboard while the answer is still forming.
-- **Cloud extras are opt-in.** In-memory BM25 knowledge is the default, so a clone plus `dotnet build` demonstrates the platform. Azure AI Search, Foundry IQ, and Content Safety switch on by configuration.
-
-The reasoning behind each choice is recorded in [`docs/adr/`](docs/adr).
-
-**Built with:** .NET 11, Aspire 17, Microsoft Agent Framework 1.28, Microsoft.Extensions.AI, Model Context Protocol, React 19 + Vite, Azure Container Apps, Azure Static Web Apps, Azure Bot Framework, and Azure API Management.
-
-### Dependency compatibility
-
-The backend targets .NET 11 (SDK 11.0.100 or later). ASP.NET Core packages are on
-the 11.0.x line, Microsoft.OpenApi is on 3.x (ASP.NET Core 11 requires 3.11 or
-newer), and the xUnit 2 suite uses the 4.x Visual Studio adapter without a
-test-framework migration (xunit.v3 is a separate migration). MessagePack is on
-3.x; it is only pulled in transitively (Aspire.Hosting, NBomber) and is not used
-by first-party code. Other libraries use their newest stable major.
-
-No `Directory.Build.targets` is needed for the logging generators: the
-`Microsoft.Extensions.Telemetry.Abstractions` 11.x package removes the replaced
-framework generator itself, so only `Microsoft.Gen.Logging` generates the
-structured log methods.
-
-The AppHost uses standard `Microsoft.NET.Sdk`, explicit Aspire 17 packages,
-path-based `AddDotnetProject` resources, and the JavaScript hosting integration.
-Install the stable Aspire 17 CLI from the
-[official release](https://github.com/microsoft/aspire/releases/tag/v17.0.0);
-its runtime bundle is required for C# AppHosts.
-
-Local migration validation can use the exact-release-commit GitHub CI packages
-when the approved feed has not synchronized 17.0.0. Those unsigned Debug artifacts
-are development evidence only, not signed production package verification. Do not
-publish them, commit machine-specific feeds, or use them to populate the shared
-NuGet cache. Release acceptance still requires the signed published packages.
-
-## Required vs Optional Azure Resources
-
-Retail Pulse is designed to demo locally from a fresh clone without any optional cloud dependency. The table below is the authoritative "what must exist vs what is opt-in" for the platform itself; see [docs/deployment-azd.md](docs/deployment-azd.md) for the Bicep parameters that toggle each optional resource.
-
-### Required (any deployment)
-
-| Resource | Purpose | How it is provisioned |
-|----------|---------|-----------------------|
-| **Azure OpenAI + APIM AI Gateway** | Chat completions for every LLM call (router, specialists, planner, council). APIM enforces token-per-minute limits, emits usage metrics, and authenticates to Azure OpenAI with managed identity. | `infra/modules/apim.bicep` + `infra/modules/apim-openai-api.bicep`, verified live by `scripts/Verify-ApimAiGateway.ps1`. |
-| **Azure Container Apps + Container Apps Environment** | Hosts `RetailPulse.Api`, `RetailPulse.McpServer`, and `RetailPulse.TeamsBot` with managed identities and scale-to-zero. | `infra/modules/container-apps-env.bicep`, `infra/modules/container-apps.bicep`. |
-| **Azure Container Registry (Basic)** | Stores the three backend images. Container Apps pull with managed identity — no admin secrets. | `infra/modules/container-registry.bicep`. |
-| **Azure Static Web Apps** | Serves the React/Vite build; the SPA calls the Container Apps API directly for long-running chat / SignalR. | `infra/modules/static-web-app.bicep`. |
-| **Application Insights + Log Analytics** | OpenTelemetry sink for traces, metrics, and logs. | `infra/modules/monitoring.bicep`. |
-| **Entra ID app registration** | The only auth mode ever deployed to production (`Authentication__Mode = Entra`, single-tenant, PKCE). | Created out of band by `scripts/Setup-EntraAuth.ps1` and checked by `scripts/Verify-EntraAuth.ps1`; the resulting ids are passed to `infra/main.bicep` as parameters. |
-
-### Optional (opt-in — the platform still runs without any of them)
-
-| Resource | Enables | Enabled by |
-|----------|---------|------------|
-| **Azure AI Search** | Vector + BM25 knowledge over your corpus. | `Knowledge:Provider:Mode=AzureAISearch` and `Knowledge:AzureAISearch:Endpoint` set. Default degradation is `FailLoud`; set `Degradation=FallbackToInMemory` to soft-fail. Provisioned by `infra/modules/ai-search.bicep`. |
-| **Azure AI Foundry IQ (Azure AI Projects)** | Foundry-hosted retrieval agent. | `Knowledge:Provider:Mode=FoundryIQ` and `Knowledge:FoundryIQ:ProjectEndpoint` set. |
-| **Azure AI Content Safety + Prompt Shields** | Prompt-injection + harmful-content filtering on inputs and outputs. | `Guardrails:ContentSafety:Enabled=true` and the endpoint / API version set. Provisioned by `infra/modules/content-safety.bicep`. |
-| **Azure AI Foundry Agent Service** | Foundry-hosted persistent shipment specialist. | `FoundryAgent:Enabled=true` + project endpoint / agent name. |
-| **Authenticated synthetic chat monitor** | Non-interactive smoke-test of the deployed authenticated `/api/chat` path against the curated chart-acceptance smoke set (issue #57). Auth is workload-identity federation only — there is NO client secret anywhere in the workflow, in GitHub Actions secrets, or in the repo. | Set the `RETAIL_PULSE_SYNTHETIC_ENABLED=true` repository variable plus `RETAIL_PULSE_SYNTHETIC_CLIENT_ID`, `RETAIL_PULSE_SYNTHETIC_TENANT_ID`, `RETAIL_PULSE_SYNTHETIC_API_ORIGIN`, and `RETAIL_PULSE_SYNTHETIC_API_RESOURCE`. The target API must additionally opt in to app-only tokens (`MicrosoftEntra:AllowAppOnlyTokens=true`, default `false` — see [docs/security.md](docs/security.md)); without it the monitor's token is rejected `403` by design. When unset the `.github/workflows/synthetic-monitor.yml` schedule + `workflow_dispatch` no-ops with a `::notice::` explanation and never turns CI red. Script: `scripts/Invoke-SyntheticChatMonitor.ps1`; offline self-test wired into CI. See [docs/testing/authenticated-synthetic-monitor.md](docs/testing/authenticated-synthetic-monitor.md). |
-| **Azure Files durable mount** | Cross-replica persistence of the SQLite stores (`memory.db`, `approvals.db`, `sessions.db`, `plans.db`, `audit.db`, `costs.db`, `alerts.db`). | Currently blocked by tenant governance policy (see [docs/deployment-azd.md](docs/deployment-azd.md)); the deployed demo runs with `RETAIL_PULSE_ALLOW_EPHEMERAL_STORAGE=true`. |
-
-> **Local demo (zero optional resources).** `dotnet build RetailPulse.slnx` succeeds with no
-> optional cloud resource configured. `aspire run --apphost src/RetailPulse.AppHost`
-> then launches the full stack — see [Quick Start](#quick-start) for the
-> `OpenAI:Endpoint` requirement, the pre-built frontend prerequisite (`npm ci`
-> against the internal proxy), and the exact honest limits.
-
----
-
-## Architecture
-
-![Retail Pulse Architecture](docs/architecture-diagram.png)
-
-<sub>Source: [`docs/architecture-diagram.html`](docs/architecture-diagram.html) — edit that and re-screenshot to regenerate.</sub>
-
-### Solution Architecture (6 projects + frontend)
-
-| Project | Purpose |
-|---------|---------|
-| **RetailPulse.AppHost** | Aspire orchestrator — wires McpServer → Api → TeamsBot → Frontend |
-| **RetailPulse.Api** | Minimal API, agent roster (router, specialists, planner, council) over Azure OpenAI via APIM, SignalR telemetry hub |
-| **RetailPulse.McpServer** | MCP tool host — SQLite-backed depletions, shipments, competitive, promotion, margin, store, and sentiment tools (read + write) |
-| **RetailPulse.Contracts** | Shared DTOs + tenant config model |
-| **RetailPulse.ServiceDefaults** | OpenTelemetry, health checks, resilience defaults |
-| **RetailPulse.TeamsBot** | Microsoft Agents SDK — calls the API, renders Adaptive Cards |
-| **RetailPulse.Web** | React/Vite/TypeScript dashboard — Fluent UI, Recharts, SignalR, MSAL |
-
-### Key Patterns
-
-- **Content packs** (`packs/<pack>/`) bundle tenant model, agent roster, knowledge corpus, and starting tasks. `Packs:Active` selects one at boot; adding a specialist or a starting task is a YAML edit. See the [Tenant Configuration Guide](docs/tenant-configuration.md).
-- **Shared agent invocation seam.** Every LLM call — router, specialists, planner, council — goes through `MafAgentInvoker` into a `ChatClientAgent` with `UseProvidedChatClientAsIs = true`, which preserves the function-invocation cap, OpenTelemetry, and MCP resilience decorators end to end. Proven by `MafPrimitivesCharacterizationTests`.
-- **Hybrid execution admission.** `HybridExecutionDecider` picks Fast, Plan, or Council per turn from router confidence, detected intents, an explicit user override, and configured advisory phrases.
-- **Plan-first with a review gate.** Multi-domain turns run through `PlanExecutor`, a `Microsoft.Agents.AI.Workflows.InProcessExecution` with framework checkpoints. With `PlanReview:Enabled=true`, `/api/chat` returns `202 Accepted` and the reviewer's approve / edit / reject / replan / clarify decision drives the workflow through a durable checkpoint store.
-- **AI Gateway.** APIM fronts Azure OpenAI with token limiting (80,000 TPM per subscription), usage metrics, circuit breaking, and managed-identity auth. Deployed via Bicep, verified live by `Verify-ApimAiGateway.ps1`, and pinned by a deployment contract test so no direct-to-model path can be introduced.
-- **Deterministic charts.** For an explicit chart request the pipeline rebuilds the `ChartSpec` from the turn's tool payloads rather than trusting model-authored JSON, enforcing chart type, minimum marks, and portfolio coverage. A model chart is kept only when nothing can be rebuilt and it clears the same floor; otherwise the reply fails closed with a chart-unavailable diagnostic.
-- **Real-time telemetry.** A SignalR hub broadcasts agent spans to the frontend, so the dashboard shows live tool calls, agent thoughts, and timings.
-- **Pluggable knowledge providers.** In-memory BM25 by default; Azure AI Search and Foundry IQ are opt-in via `Knowledge:Provider:Mode` and per-agent `use_knowledge_base` / `knowledge_base_name` bindings.
-- **MCP tools.** Roughly thirty SQLite-backed retail tools across demand, supply, competitive, promotion, margin, store, and field-sentiment domains, shaped by the pack's tenant. Agents can **read and write** via `UpdateMetrics`.
-- **Optional Foundry delegation.** Hand off to a persistent Azure AI Foundry agent for deeper shipment analysis when `FoundryAgent:Enabled=true`.
-- **Frontend.** Single-page dashboard with chat, pack-sourced starting tasks, chart rendering, plan review, and a span timeline.
-
-### Three-Tier Distribution Model
-
-Retail Pulse is designed for industries using a Three-Tier distribution model (manufacturer → distributor → retailer). The AI agent can detect **pipeline clogs** - where shipments and sell-through diverge - and correlate them with field sentiment data.
-
----
-
-## Quick Start
+Follow these steps to run Retail Pulse locally. To provision a hosted instance instead, skip to [Azure deployment](#azure-deployment).
 
 ### Prerequisites
 
 - [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0)
 - [Aspire 17 CLI](https://aspire.dev/get-started/install-cli/) with its runtime bundle
 - [Node.js 20.19+, 22.13+, or 24+](https://nodejs.org/) — required for the frontend build and lint; the frontend tests need 22.22.2+, 24.15+, or 26+ (the jsdom 31 floor), and CI runs Node 26. Install frontend dependencies explicitly with the proxy-routed `npm ci` step below. The AppHost launches `npm run dev` for `src/RetailPulse.Web` without implicitly installing packages, preserving the legacy hosting behavior.
-- An **Azure OpenAI endpoint** (or an OpenAI-compatible endpoint). The API requires both `OpenAI:Endpoint` and a valid deployment name (`OpenAI:Deployment`) to start.
+- A model deployment accessible through the gateway you choose. Have the APIM inference endpoint and deployment name, or the standalone gateway endpoint and model alias, ready for step 3.
 
 ### 1. Clone the repo
 
@@ -197,17 +89,18 @@ Retail Pulse ships three content packs under `packs/`:
 
 Each pack bundles its tenant model, agent roster (`agents.yaml`), starting tasks (`starting-tasks.yaml`), and knowledge corpus (`knowledge/*.md`) in one directory. Select a pack at boot with `Packs:Active`. See the [Tenant Configuration Guide](docs/tenant-configuration.md) for the schema and worked examples.
 
-### 3. Set up Azure OpenAI credentials
+### 3. Configure the API for one gateway
 
-The API needs an endpoint + deployment name; the API key falls back to `demo-key` in Development but the endpoint has no fallback and the deployment must resolve non-empty (a missing `OpenAI:Deployment` with a specialist that also has no `model` in `agents.yaml` will fail startup at `OpenAiChatClientFactory.CreateChatClient("")`).
+**Standalone Azure AI Gateway:** Follow [Connect the API](docs/standalone-ai-gateway-operator-guide.md#connect-the-api) to set `AzureAIGateway` mode, the OpenAI v1 base and the model alias. Sign in with an identity that can use the alias. Do not supply an APIM subscription key.
+
+**APIM (default hosted route):** Use `AZURE_APIM_INFERENCE_ENDPOINT` from the baseline deployment. The endpoint ends in `/inference`, not `/inference/openai`. For local development:
 
 ```bash
-dotnet user-secrets set "OpenAI:Endpoint" "<your-azure-openai-or-apim-endpoint>" --project src/RetailPulse.Api
+dotnet user-secrets set "OpenAI:GatewayMode" "Apim" --project src/RetailPulse.Api
+dotnet user-secrets set "OpenAI:Endpoint" "https://<your-apim-name>.azure-api.net/inference" --project src/RetailPulse.Api
 dotnet user-secrets set "OpenAI:Deployment" "<your-deployment-name>" --project src/RetailPulse.Api
-dotnet user-secrets set "OpenAI:ApiKey" "<your-api-key>" --project src/RetailPulse.Api
+dotnet user-secrets set "OpenAI:ApimSubscriptionKey" "<your-apim-subscription-key>" --project src/RetailPulse.Api
 ```
-
-> To point directly at Azure OpenAI (bypassing APIM), set `OpenAI:Endpoint` to the account URL. To route through the APIM AI Gateway, use the gateway URL emitted by `azd env get-values` after `azd provision`.
 
 > **Every setting in one place:** [`src/RetailPulse.Api/appsettings.json`](src/RetailPulse.Api/appsettings.json)
 > is the checked-in reference config — loaded in every environment and
@@ -317,6 +210,78 @@ Navigate to [http://localhost:5173](http://localhost:5173) and start asking ques
 
 ---
 
+## Features
+
+### Teams Integration
+
+Retail Pulse can be deployed as a **Microsoft Teams bot** with Adaptive Card responses, SSO authentication, and chart visualizations rendered inline.
+
+See [Teams Setup Guide](docs/teams-setup.md) for step-by-step instructions.
+
+### Charts & Visualizations
+
+The model writes the explanation; the API builds the `ChartSpec` from tool results. If the data cannot support the requested chart, the API reports that limitation instead. Each client renders the chart natively:
+
+- **Web UI** - Interactive [Recharts](https://recharts.org/) SVG charts
+- **Teams** - Native Adaptive Card chart elements
+
+**9 chart types:** line, bar, grouped bar, stacked bar, horizontal bar, pie, donut, gauge, and table. See [Chart Rendering Guide](docs/chart-rendering.md).
+
+### Foundry Shipment Agent (Optional)
+
+Deploy a specialist agent to Azure AI Foundry for Three-Tier Distribution pipeline analysis. Disabled by default - the app runs fully without it using a local analyzer. See [Architecture](docs/architecture.md).
+
+### Enterprise Hardening
+
+Retail Pulse implements enterprise-grade patterns:
+
+- **Resilience** — Circuit breaker (5 failures/30s), retry with exponential backoff + jitter, dead-letter queue
+- **Observability** — Correlation IDs, custom OpenTelemetry metrics, SLO/SLI definitions, health checks
+- **Security** — CSP/HSTS/X-Frame-Options headers, input validation, SHA256 hash-chain audit log
+- **Performance** — MCP response cache, keyword fast-path routing, lightweight council voting, cache warming
+- **API Versioning** — No URL-based versioning. The API surface is unversioned (`/api/*`) and evolves via additive, backwards-compatible changes; breaking changes require a coordinated deprecation with the SPA.
+- **Testing** — 3,200+ unit/integration/contract/E2E tests across backend (xUnit) and frontend (Vitest), plus load tests, mutation testing, and benchmarks
+
+---
+
+## Architecture
+
+![Retail Pulse Architecture](docs/architecture-diagram.png)
+
+<sub>This diagram shows the default APIM deployment. In standalone mode only the model inference route changes. [Diagram source](docs/architecture-diagram.html).</sub>
+
+### Solution Architecture (6 projects + frontend)
+
+| Project | Purpose |
+|---------|---------|
+| **RetailPulse.AppHost** | Aspire orchestrator — wires McpServer → Api → TeamsBot → Frontend |
+| **RetailPulse.Api** | Minimal API, agent roster (router, specialists, planner, council), model client for the selected gateway, SignalR telemetry hub |
+| **RetailPulse.McpServer** | MCP tool host — SQLite-backed depletions, shipments, competitive, promotion, margin, store, and sentiment tools (read + write) |
+| **RetailPulse.Contracts** | Shared DTOs + tenant config model |
+| **RetailPulse.ServiceDefaults** | OpenTelemetry, health checks, resilience defaults |
+| **RetailPulse.TeamsBot** | Microsoft Agents SDK — calls the API, renders Adaptive Cards |
+| **RetailPulse.Web** | React/Vite/TypeScript dashboard — Fluent UI, Recharts, SignalR, MSAL |
+
+### Key Patterns
+
+- **Content packs** (`packs/<pack>/`) bundle tenant model, agent roster, knowledge corpus, and starting tasks. `Packs:Active` selects one at boot; adding a specialist or a starting task is a YAML edit. See the [Tenant Configuration Guide](docs/tenant-configuration.md).
+- **Shared agent invocation seam.** Every LLM call — router, specialists, planner, council — goes through `MafAgentInvoker` into a `ChatClientAgent` with `UseProvidedChatClientAsIs = true`, which preserves the function-invocation cap, OpenTelemetry, and MCP resilience decorators end to end. Proven by `MafPrimitivesCharacterizationTests`.
+- **Hybrid execution admission.** `HybridExecutionDecider` picks Fast, Plan, or Council per turn from router confidence, detected intents, an explicit user override, and configured advisory phrases.
+- **Plan-first with a review gate.** Multi-domain turns run through `PlanExecutor`, a `Microsoft.Agents.AI.Workflows.InProcessExecution` with framework checkpoints. With `PlanReview:Enabled=true`, `/api/chat` returns `202 Accepted` and the reviewer's approve / edit / reject / replan / clarify decision drives the workflow through a durable checkpoint store.
+- **Model routing.** The API sends inference to the [selected gateway](#azure-ai-gateway-vs-azure-api-management). It does not fall back from one gateway to the other.
+- **Deterministic charts.** For an explicit chart request the pipeline rebuilds the `ChartSpec` from the turn's tool payloads rather than trusting model-authored JSON, enforcing chart type, minimum marks, and portfolio coverage. A model chart is kept only when nothing can be rebuilt and it clears the same floor; otherwise the reply fails closed with a chart-unavailable diagnostic.
+- **Real-time telemetry.** A SignalR hub broadcasts agent spans to the frontend, so the dashboard shows live tool calls, agent thoughts, and timings.
+- **Pluggable knowledge providers.** In-memory BM25 by default; Azure AI Search and Foundry IQ are opt-in via `Knowledge:Provider:Mode` and per-agent `use_knowledge_base` / `knowledge_base_name` bindings.
+- **MCP tools.** Roughly thirty SQLite-backed retail tools across demand, supply, competitive, promotion, margin, store, and field-sentiment domains, shaped by the pack's tenant. Agents can **read and write** via `UpdateMetrics`.
+- **Optional Foundry delegation.** Hand off to a persistent Azure AI Foundry agent for deeper shipment analysis when `FoundryAgent:Enabled=true`.
+- **Frontend.** Single-page dashboard with chat, pack-sourced starting tasks, chart rendering, plan review, and a span timeline.
+
+### Three-Tier Distribution Model
+
+Retail Pulse is designed for industries using a Three-Tier distribution model (manufacturer → distributor → retailer). The AI agent can detect **pipeline clogs** - where shipments and sell-through diverge - and correlate them with field sentiment data.
+
+---
+
 ## Tenant Configuration
 
 Retail Pulse loads a **content pack** at boot to configure the entire platform (see the **Content packs** reference table under [§ Configuration](#configuration) below). The active pack is selected by `Packs:Active` (default `default`) and the pack root by `Packs:Root` (default `packs`). `Program.cs` wires `PackTenantProvider(activePack)` as the `ITenantProvider`; the pack's `agents.yaml` is the roster consumed by `ConfiguredSpecialistAgent` + `MafAgentInvoker`. The legacy root `tenant.yaml` and `src/RetailPulse.Api/prompts.yaml` files are retained on disk for byte-equivalence comparison tests only — the runtime never reads them (see the "Legacy `tenant.yaml` and `prompts.yaml`" section in [`docs/tenant-configuration.md`](docs/tenant-configuration.md)).
@@ -373,11 +338,11 @@ All brands operate across **6 regions**: Northeast, Southeast, Midwest, Southwes
 
 | Layer | Technology | Version | Purpose |
 |-------|-----------|---------|---------|
-| **Orchestration** | .NET Aspire | 13.4.6 | Service discovery, health checks, dashboard |
+| **Orchestration** | .NET Aspire | 17.0.0 | Service discovery, health checks, dashboard |
 | **Runtime** | .NET | 11 | Backend services |
-| **Agent Framework** | Microsoft Agent Framework (`Microsoft.Agents.AI` + `.Abstractions` + `.OpenAI` + `.Workflows`) | 1.18.0 | `ChatClientAgent` for router/specialists/planner/council + `Microsoft.Agents.AI.Workflows.InProcessExecution` for plan-first orchestration. Contract test `MafPackageVersionContractTests` fails CI on downgrades. |
-| **AI Middleware** | Microsoft.Extensions.AI | 10.9.0 | `IChatClient`, function invocation, OpenTelemetry — preserved end-to-end via `UseProvidedChatClientAsIs = true`. |
-| **Model** | GPT-5.4-mini (via APIM AI Gateway) | — | Reasoning and natural language |
+| **Agent Framework** | Microsoft Agent Framework (`Microsoft.Agents.AI` + `.Abstractions` + `.OpenAI` + `.Workflows`) | 1.28.0 | `ChatClientAgent` for router/specialists/planner/council + `Microsoft.Agents.AI.Workflows.InProcessExecution` for plan-first orchestration. Contract test `MafPackageVersionContractTests` fails CI on downgrades. |
+| **AI Middleware** | Microsoft.Extensions.AI | 11.0.1 | `IChatClient`, function invocation, OpenTelemetry — preserved end-to-end via `UseProvidedChatClientAsIs = true`. |
+| **Model** | GPT-5.4-mini in the hosted demo | — | Reasoning and natural language |
 | **Tools** | Model Context Protocol (MCP) | — | Standardized tool access |
 | **Data** | SQLite (Microsoft.Data.Sqlite) | — | Mutable tenant-seeded metrics store + durable session/plan/approval/audit stores |
 | **Frontend** | React + Vite + TypeScript | 19 / 8 / 7 | Interactive dashboard |
@@ -386,11 +351,37 @@ All brands operate across **6 regions**: Northeast, Southeast, Midwest, Southwes
 | **Foundry-hosted agents** | Azure AI Foundry Agent Service (optional) | — | Bespoke shipment specialist when `FoundryAgent:Enabled=true`. Foundry IQ knowledge is a separate opt-in provider. |
 | **Observability** | OpenTelemetry + Aspire Dashboard | — | Distributed traces, metrics, logs |
 | **Monitoring** | Azure Application Insights | — | Production telemetry and traces |
-| **Gateway** | Azure API Management | — | Token metering, rate limiting, audit |
+| **Inference gateway** | Azure API Management (default) or standalone Azure AI Gateway (opt-in) | — | Routes model calls; available controls depend on the selected configuration |
 | **Backend hosting** | Azure Container Apps | — | Runs the API, MCP Server, and Teams Bot as containers; scales to zero when idle |
 | **Frontend hosting** | Azure Static Web Apps | — | Serves the React/Vite static build; most REST requests use the linked Container Apps backend, while long-running chat and SignalR connect directly to the authenticated Container Apps API |
 | **Container registry** | Azure Container Registry (Basic) | — | Stores backend images; Container Apps pull them with managed identity (no admin secrets) |
 | **Testing** | xUnit + Vitest | — | Backend + frontend tests |
+
+### Dependency compatibility
+
+The backend targets .NET 11 (SDK 11.0.100 or later). ASP.NET Core packages are on
+the 11.0.x line, Microsoft.OpenApi is on 3.x (ASP.NET Core 11 requires 3.11 or
+newer), and the xUnit 2 suite uses the 4.x Visual Studio adapter without a
+test-framework migration (xunit.v3 is a separate migration). MessagePack is on
+3.x; it is only pulled in transitively (Aspire.Hosting, NBomber) and is not used
+by first-party code. Other libraries use their newest stable major.
+
+No `Directory.Build.targets` is needed for the logging generators: the
+`Microsoft.Extensions.Telemetry.Abstractions` 11.x package removes the replaced
+framework generator itself, so only `Microsoft.Gen.Logging` generates the
+structured log methods.
+
+The AppHost uses standard `Microsoft.NET.Sdk`, explicit Aspire 17 packages,
+path-based `AddDotnetProject` resources, and the JavaScript hosting integration.
+Install the stable Aspire 17 CLI from the
+[official release](https://github.com/microsoft/aspire/releases/tag/v17.0.0);
+its runtime bundle is required for C# AppHosts.
+
+Local migration validation can use the exact-release-commit GitHub CI packages
+when the approved feed has not synchronized 17.0.0. Those unsigned Debug artifacts
+are development evidence only, not signed production package verification. Do not
+publish them, commit machine-specific feeds, or use them to populate the shared
+NuGet cache. Release acceptance still requires the signed published packages.
 
 ---
 
@@ -440,11 +431,13 @@ retail-pulse/
 │   └── RetailPulse.Benchmarks/       # BenchmarkDotNet performance suite
 ├── deploy/                           # Deployment & infrastructure
 │   ├── deploy.ps1 / deploy.sh        # One-click local deployment scripts
-│   ├── apim-ai-gateway/              # APIM AI Gateway Bicep (main.bicep, policy.xml)
+│   ├── apim-ai-gateway/              # Optional A2A API on an existing APIM instance
 │   ├── foundry-agent/                # Foundry agent deployment
 │   └── generate-traffic.ps1          # Load testing
 ├── infra/                            # Azure infrastructure (Bicep, used by azd)
-│   ├── main.bicep                    # Subscription-scoped orchestrator
+│   ├── main.bicep                    # Default hosted deployment, including APIM
+│   ├── standalone-gateway.bicep      # Optional standalone Azure AI Gateway
+│   ├── terraform/                    # Separate roots for the baseline and standalone gateway
 │   └── modules/                      # Monitoring, Container Apps Env, Container Apps, Container Registry, Static Web App
 ├── azd-hooks/                        # Azure Developer CLI lifecycle hooks
 ├── azure.yaml                        # Azure Developer CLI project file
@@ -453,51 +446,38 @@ retail-pulse/
 
 ---
 
-## Features
+## Required vs Optional Azure Resources
 
-### Teams Integration
+Retail Pulse is designed to demo locally from a fresh clone without any optional cloud dependency. The table below is the authoritative "what must exist vs what is opt-in" for the platform itself; see [docs/deployment-azd.md](docs/deployment-azd.md) for the Bicep parameters that toggle each optional resource.
 
-Retail Pulse can be deployed as a **Microsoft Teams bot** with Adaptive Card responses, SSO authentication, and chart visualizations rendered inline.
+### Required for the default hosted deployment
 
-See [Teams Setup Guide](docs/teams-setup.md) for step-by-step instructions.
+| Resource | Purpose | How it is provisioned |
+|----------|---------|-----------------------|
+| **Model deployment and APIM** | APIM routes chat completions to an existing Foundry model deployment, enforces token limits and emits usage metrics. | `infra/modules/apim.bicep` and `infra/modules/apim-openai-api.bicep` configure APIM; `scripts/Verify-ApimAiGateway.ps1` verifies it. |
+| **Azure Container Apps + Container Apps Environment** | Hosts `RetailPulse.Api`, `RetailPulse.McpServer`, and `RetailPulse.TeamsBot` with managed identities and scale-to-zero. | `infra/modules/container-apps-env.bicep`, `infra/modules/container-apps.bicep`. |
+| **Azure Container Registry (Basic)** | Stores the three backend images. Container Apps pull with managed identity — no admin secrets. | `infra/modules/container-registry.bicep`. |
+| **Azure Static Web Apps** | Serves the React/Vite build; the SPA calls the Container Apps API directly for long-running chat / SignalR. | `infra/modules/static-web-app.bicep`. |
+| **Application Insights + Log Analytics** | OpenTelemetry sink for traces, metrics, and logs. | `infra/modules/monitoring.bicep`. |
+| **Entra ID app registration** | The only auth mode ever deployed to production (`Authentication__Mode = Entra`, single-tenant, PKCE). | Created out of band by `scripts/Setup-EntraAuth.ps1` and checked by `scripts/Verify-EntraAuth.ps1`; the resulting ids are passed to `infra/main.bicep` as parameters. |
 
-### Charts & Visualizations
+### Optional (opt-in — the platform still runs without any of them)
 
-Charts are rendered **client-side**. The LLM emits structured `ChartSpec` JSON and each client renders natively:
+| Resource | Enables | Enabled by |
+|----------|---------|------------|
+| **Azure AI Gateway (standalone)** | A separate inference route to the existing model, using an alias instead of the APIM deployment route. | Deploy [`infra/standalone-gateway.bicep`](infra/standalone-gateway.bicep) separately, then [configure the API](docs/standalone-ai-gateway-operator-guide.md#connect-the-api). |
+| **Azure AI Search** | Vector + BM25 knowledge over your corpus. | `Knowledge:Provider:Mode=AzureAISearch` and `Knowledge:AzureAISearch:Endpoint` set. Default degradation is `FailLoud`; set `Degradation=FallbackToInMemory` to soft-fail. Provisioned by `infra/modules/ai-search.bicep`. |
+| **Azure AI Foundry IQ (Azure AI Projects)** | Foundry-hosted retrieval agent. | `Knowledge:Provider:Mode=FoundryIQ` and `Knowledge:FoundryIQ:ProjectEndpoint` set. |
+| **Azure AI Content Safety + Prompt Shields** | Prompt-injection + harmful-content filtering on inputs and outputs. | `Guardrails:ContentSafety:Enabled=true` and the endpoint / API version set. Provisioned by `infra/modules/content-safety.bicep`. |
+| **Azure AI Foundry Agent Service** | Foundry-hosted persistent shipment specialist. | `FoundryAgent:Enabled=true` + project endpoint / agent name. |
+| **Authenticated synthetic chat monitor** | Non-interactive smoke-test of the deployed authenticated `/api/chat` path against the curated chart-acceptance smoke set (issue #57). Auth is workload-identity federation only — there is NO client secret anywhere in the workflow, in GitHub Actions secrets, or in the repo. | Set the `RETAIL_PULSE_SYNTHETIC_ENABLED=true` repository variable plus `RETAIL_PULSE_SYNTHETIC_CLIENT_ID`, `RETAIL_PULSE_SYNTHETIC_TENANT_ID`, `RETAIL_PULSE_SYNTHETIC_API_ORIGIN`, and `RETAIL_PULSE_SYNTHETIC_API_RESOURCE`. The target API must additionally opt in to app-only tokens (`MicrosoftEntra:AllowAppOnlyTokens=true`, default `false` — see [docs/security.md](docs/security.md)); without it the monitor's token is rejected `403` by design. When unset the `.github/workflows/synthetic-monitor.yml` schedule + `workflow_dispatch` no-ops with a `::notice::` explanation and never turns CI red. Script: `scripts/Invoke-SyntheticChatMonitor.ps1`; offline self-test wired into CI. See [docs/testing/authenticated-synthetic-monitor.md](docs/testing/authenticated-synthetic-monitor.md). |
+| **Azure Files durable mount** | Cross-replica persistence of the SQLite stores (`memory.db`, `approvals.db`, `sessions.db`, `plans.db`, `audit.db`, `costs.db`, `alerts.db`). | Currently blocked by tenant governance policy (see [docs/deployment-azd.md](docs/deployment-azd.md)); the deployed demo runs with `RETAIL_PULSE_ALLOW_EPHEMERAL_STORAGE=true`. |
 
-- **Web UI** - Interactive [Recharts](https://recharts.org/) SVG charts
-- **Teams** - Native Adaptive Card chart elements
-
-**9 chart types:** line, bar, grouped bar, stacked bar, horizontal bar, pie, donut, gauge, and table. See [Chart Rendering Guide](docs/chart-rendering.md).
-
-### APIM AI Gateway
-
-Retail Pulse routes all LLM traffic through an [Azure API Management](https://learn.microsoft.com/azure/api-management/api-management-key-concepts) instance provisioned as first-class IaC by `azd up`. The AI Gateway applies token-per-minute rate limits, emits token-usage metrics, authenticates to Azure AI Foundry with a managed identity, and captures full request/response traces. See [AI Gateway Integration](docs/ai-gateway-integration.md).
-
-See [Official Microsoft resources](docs/ai-gateway-integration.md#official-microsoft-resources) for canonical links, including [AI gateway capabilities in Azure API Management](https://learn.microsoft.com/en-us/azure/api-management/genai-gateway-capabilities) and the [Azure-Samples/AI-Gateway](https://github.com/Azure-Samples/AI-Gateway) sample repo.
-
-### Foundry Shipment Agent (Optional)
-
-Deploy a specialist agent to Azure AI Foundry for Three-Tier Distribution pipeline analysis. Disabled by default - the app runs fully without it using a local analyzer. See [Architecture](docs/architecture.md).
-
-### Enterprise Hardening
-
-Retail Pulse implements enterprise-grade patterns:
-
-- **Resilience** — Circuit breaker (5 failures/30s), retry with exponential backoff + jitter, dead-letter queue
-- **Observability** — Correlation IDs, custom OpenTelemetry metrics, SLO/SLI definitions, health checks
-- **Security** — CSP/HSTS/X-Frame-Options headers, input validation, SHA256 hash-chain audit log
-- **Performance** — MCP response cache, keyword fast-path routing, lightweight council voting, cache warming
-- **API Versioning** — No URL-based versioning. The API surface is unversioned (`/api/*`) and evolves via additive, backwards-compatible changes; breaking changes require a coordinated deprecation with the SPA.
-- **Testing** — 3,200+ unit/integration/contract/E2E tests across backend (xUnit) and frontend (Vitest), plus load tests, mutation testing, and benchmarks
-
----
-
-## Demo Walkthrough
-
-Watch the [2 min 45 s quick tour](#quick-tour) for the short version, or the
-[4 min 43 s narrated walkthrough](#guided-walkthrough) to see every panel. The
-[complete demo script](docs/demo-walkthrough.md) is a step-by-step presentation guide (~10 minutes).
+> **Local demo (zero optional resources).** `dotnet build RetailPulse.slnx` succeeds with no
+> optional cloud resource configured. `aspire run --apphost src/RetailPulse.AppHost`
+> then launches the full stack — see [Quick Start](#quick-start) for the
+> `OpenAI:Endpoint` requirement, the pre-built frontend prerequisite (`npm ci`
+> against the internal proxy), and the exact honest limits.
 
 ---
 
@@ -522,7 +502,7 @@ See [docs/deployment-azd.md](docs/deployment-azd.md) for full documentation.
 
 ### APIM AI Gateway
 
-The primary AI Gateway is provisioned by `azd up` as part of `infra/main.bicep` via:
+`azd up` provisions the APIM route through `infra/main.bicep`. It does not provision standalone Azure AI Gateway. For that option use the [standalone operator guide](docs/standalone-ai-gateway-operator-guide.md).
 
 - `infra/modules/apim.bicep` — Developer-tier APIM instance, managed identity, service diagnostics, and loggers
 - `infra/modules/apim-openai-api.bicep` — Azure OpenAI backend, inference API, policy, API diagnostics, subscription, and cross-RG RBAC
@@ -537,9 +517,7 @@ Coverage is locked in by the deployment-side contract tests
 (`CompiledArmDeploymentGraphTests`) that runs `az bicep build` and asserts the
 compiled JSON — not just the Bicep source — still declares the gateway.
 
-`deploy/apim-ai-gateway/` now only contains optional attach-on templates for wiring
-additional MCP/A2A APIs onto an **already-existing** APIM instance in a separate
-workflow — it does not provision the primary gateway.
+[`deploy/apim-ai-gateway/`](deploy/apim-ai-gateway/README.md) contains an optional A2A API template for an existing APIM instance. It provisions neither gateway.
 
 ### Infrastructure Security
 
@@ -751,10 +729,11 @@ resets the boundary.
 
 | Setting | Key | Default | Purpose |
 |---------|-----|---------|---------|
-| API Key | `OpenAI:ApiKey` | *(Development falls back to `demo-key`)* | Bearer credential passed to the OpenAI-compatible endpoint. |
-| LLM Endpoint | `OpenAI:Endpoint` | *(required, no fallback)* | Azure OpenAI account URL or APIM AI Gateway URL. Startup fails if unset. |
-| Deployment Name | `OpenAI:Deployment` | *(must resolve non-empty)* | Deployment / model name for the default agent when the pack does not override `agents.<key>.model`. |
-| API Version | `OpenAI:ApiVersion` | `2025-03-01-preview` | Azure OpenAI REST API version. |
+| Gateway mode | `OpenAI:GatewayMode` | `Apim` in the hosted baseline | Set `AzureAIGateway` for the standalone resource. |
+| APIM subscription key | `OpenAI:ApimSubscriptionKey` | Supplied as a secret in the hosted baseline | Authenticates the API to APIM. Standalone uses Entra ID, not this key. |
+| Inference endpoint | `OpenAI:Endpoint` | Required | APIM: `/inference` base. Standalone: returned `/default/models/openai/v1` base. |
+| Model selection | `OpenAI:Deployment` / `OpenAI:RouterDeployment` | The baseline sets both | APIM: backend deployment name. Standalone: callable model alias. |
+| API version | `OpenAI:ApiVersion` | `2025-03-01-preview` | Used by the APIM model-listing health probe. Standalone chat uses OpenAI v1 without an `api-version` query. |
 | Active Pack | `Packs:Active` | `default` | Content pack selected at boot. Values: any directory name under `packs/`. |
 | Pack Root | `Packs:Root` | `packs` | Filesystem root scanned for content packs. |
 | Knowledge Provider | `Knowledge:Provider:Mode` | `InMemory` | `InMemory` (BM25, no cloud dep) \| `AzureAISearch` \| `FoundryIQ`. |
