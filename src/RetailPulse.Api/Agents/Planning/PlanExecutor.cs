@@ -113,6 +113,7 @@ public sealed class PlanExecutor
 
         var stepResults = new List<PlanStepResult>(execution.Plan.Steps.Count);
         var stepCosts = new ConcurrentBag<decimal>();
+        Exception? gatewayFailure = null;
         var planSw = Stopwatch.StartNew();
         DateTimeOffset planStart = DateTimeOffset.UtcNow;
 
@@ -156,8 +157,30 @@ public sealed class PlanExecutor
                 id: executorId,
                 handlerAsync: async (message, context, stepCt) =>
                 {
-                    PlanStepResult result = await RunOneStepAsync(
-                        execution, planned, stepIndex, stepId, message, suspension, stepCosts, stepCt).ConfigureAwait(false);
+                    PlanStepResult result;
+                    try
+                    {
+                        result = await RunOneStepAsync(
+                            execution, planned, stepIndex, stepId, message, suspension, stepCosts, stepCt).ConfigureAwait(false);
+                    }
+                    catch (Exception ex) when (OpenAI.AzureAiGatewayException.Contains(ex))
+                    {
+                        gatewayFailure = ex;
+                        // Persist the failed step before propagating; it was attempted, not skipped.
+                        stepResults.Add(new PlanStepResult(
+                            execution.StepIndexOffset + stepIndex, stepId, planned.SpecialistKey, planned.Intent, planned.Action,
+                            PlanStepStatus.Failed, "", "Azure AI Gateway call failed.", 0, 0, 0, 0));
+                        await _planStore.UpdateStepAsync(new PlanStepUpdate
+                        {
+                            StepId = stepId,
+                            PlanId = execution.PlanId,
+                            Subject = execution.Subject,
+                            Status = PlanStepStatus.Failed,
+                            Error = "Azure AI Gateway call failed.",
+                            CompletedAt = DateTimeOffset.UtcNow,
+                        }, CancellationToken.None).ConfigureAwait(false);
+                        throw;
+                    }
                     stepResults.Add(result);
 
                     bool shouldContinue = string.Equals(result.Status, PlanStepStatus.Completed, StringComparison.Ordinal);
@@ -253,6 +276,11 @@ public sealed class PlanExecutor
             // The workflow yields a PlanTerminalMessage; we already track terminality
             // from the step results, so simply reading run status is enough.
             _ = await run.GetStatusAsync(planCts.Token).ConfigureAwait(false);
+            // The workflow can represent a handler exception as a failed run instead of throwing.
+            if (gatewayFailure is not null)
+            {
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(gatewayFailure).Throw();
+            }
         }
         catch (OperationCanceledException) when (planCts.IsCancellationRequested && !ct.IsCancellationRequested)
         {
@@ -271,6 +299,10 @@ public sealed class PlanExecutor
             terminalStatus = PlanStatus.Failed;
             failureReason = ex.Message;
             _logger.LogError(ex, "Plan {PlanId} execution failed.", execution.PlanId);
+            if (OpenAI.AzureAiGatewayException.Contains(ex))
+            {
+                throw;
+            }
         }
         finally
         {
@@ -481,7 +513,7 @@ public sealed class PlanExecutor
             error = "cancelled";
             throw;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!OpenAI.AzureAiGatewayException.Contains(ex))
         {
             status = PlanStepStatus.Failed;
             error = ex.Message;

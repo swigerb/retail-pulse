@@ -7,6 +7,7 @@ using RetailPulse.Api.Caching;
 using RetailPulse.Api.Charts;
 using RetailPulse.Api.Middleware;
 using RetailPulse.Api.Models;
+using RetailPulse.Api.OpenAI;
 using RetailPulse.Api.Telemetry;
 using RetailPulse.Contracts;
 using RetailPulse.Contracts.Prompts;
@@ -292,7 +293,7 @@ public partial class RetailOpsRouter : IAgentRouter
                 "general", AgentIntent.General, classification.Confidence,
                 classification.DetectedIntents);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!AzureAiGatewayException.Contains(ex))
         {
             _logger.LogError(ex, "Router classification failed — falling back to General agent");
 

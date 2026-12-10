@@ -1,11 +1,13 @@
 using Microsoft.Extensions.Hosting;
+using RetailPulse.Api.OpenAI.Gateway;
 
 namespace RetailPulse.Api.OpenAI;
 
 internal enum OpenAiAuthenticationMode
 {
     ManagedIdentity,
-    ApiKey
+    ApiKey,
+    EntraId
 }
 
 internal sealed class OpenAiConnectionSettings
@@ -16,12 +18,14 @@ internal sealed class OpenAiConnectionSettings
         string endpoint,
         OpenAiAuthenticationMode authenticationMode,
         string? apiKey,
-        string apiKeySource)
+        string apiKeySource,
+        GatewayMode gatewayMode = GatewayMode.Apim)
     {
         Endpoint = endpoint;
         AuthenticationMode = authenticationMode;
         ApiKey = apiKey;
         ApiKeySource = apiKeySource;
+        GatewayMode = gatewayMode;
     }
 
     public string Endpoint { get; }
@@ -32,11 +36,26 @@ internal sealed class OpenAiConnectionSettings
 
     public string ApiKeySource { get; }
 
+    public GatewayMode GatewayMode { get; }
+
     public static OpenAiConnectionSettings Load(IConfiguration configuration, IHostEnvironment environment)
     {
+        GatewayMode mode = GatewayModeSettings.Resolve(configuration);
         string endpoint = TrimToNull(configuration["OpenAI:Endpoint"])
             ?? throw new InvalidOperationException(
                 "Configuration value 'OpenAI:Endpoint' is required.");
+
+        if (mode == GatewayMode.AzureAIGateway)
+        {
+            ValidateStandaloneGatewayEndpoint(endpoint);
+            _ = TrimToNull(configuration["OpenAI:Deployment"])
+                ?? throw new InvalidOperationException("Configuration value 'OpenAI:Deployment' must be a model alias in AzureAIGateway mode.");
+
+            return configuration.GetValue("FoundryAgent:Enabled", false)
+                ? throw new InvalidOperationException("FoundryAgent:Enabled must be false in AzureAIGateway mode; model calls must use the configured gateway.")
+                : new OpenAiConnectionSettings(endpoint.TrimEnd('/'), OpenAiAuthenticationMode.EntraId,
+                apiKey: null, apiKeySource: "EntraId", gatewayMode: mode);
+        }
 
         // AI Gateway invariant — outside Development the API must route inference
         // through the APIM AI Gateway. A direct Azure OpenAI / Cognitive Services
@@ -62,7 +81,8 @@ internal sealed class OpenAiConnectionSettings
                 endpoint,
                 OpenAiAuthenticationMode.ManagedIdentity,
                 apiKey: null,
-                apiKeySource: "ManagedIdentity");
+                apiKeySource: "ManagedIdentity",
+                gatewayMode: mode);
         }
 
         string? configuredApiKey = ResolveConfiguredApiKey(configuration, out string apiKeySource);
@@ -82,7 +102,8 @@ internal sealed class OpenAiConnectionSettings
             endpoint,
             OpenAiAuthenticationMode.ApiKey,
             configuredApiKey,
-            apiKeySource);
+            apiKeySource,
+            gatewayMode: mode);
     }
 
     public static string? ResolveConfiguredApiKey(IConfiguration configuration) =>
@@ -105,6 +126,19 @@ internal sealed class OpenAiConnectionSettings
     private static string? TrimToNull(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
+    internal static void ValidateStandaloneGatewayEndpoint(string endpoint)
+    {
+        if (!Uri.TryCreate(endpoint, UriKind.Absolute, out Uri? uri)
+            || uri.Scheme != Uri.UriSchemeHttps
+            || !uri.Host.EndsWith(".ai.gateway.azure.com", StringComparison.OrdinalIgnoreCase)
+            || uri.AbsolutePath.TrimEnd('/') != "/default/models/openai/v1"
+            || uri.Query.Length != 0 || uri.Fragment.Length != 0 || uri.UserInfo.Length != 0)
+        {
+            throw new InvalidOperationException(
+                "OpenAI:Endpoint in AzureAIGateway mode must be the supplied HTTPS runtime endpoint on *.ai.gateway.azure.com ending /default/models/openai/v1, without credentials, query, or fragment.");
+        }
+    }
+
     // Internal for direct test access — the invariant is a hard startup gate and
     // needs unit coverage independent of the full Load() config pipeline.
     internal static void EnforceAiGatewayInvariant(
@@ -120,6 +154,12 @@ internal sealed class OpenAiConnectionSettings
             // an http(s) scheme keeps the invariant cross-platform.
             throw new InvalidOperationException(
                 $"Configuration value 'OpenAI:Endpoint' ('{endpoint}') must be an absolute http(s) URL.");
+        }
+
+        if (uri.Host.EndsWith(".ai.gateway.azure.com", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                "A standalone Azure AI Gateway endpoint requires OpenAI:GatewayMode=AzureAIGateway; APIM deployment routes cannot be used.");
         }
 
         // Doubled `/openai/openai` — the P0 incident #55 shape. `OpenAiChatClientFactory`

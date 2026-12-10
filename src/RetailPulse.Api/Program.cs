@@ -867,23 +867,20 @@ builder.Services.AddSingleton<IAuditLog>(sp => sp.GetRequiredService<DurableAudi
 builder.Services.AddSingleton<ConversationExporter>();
 builder.Services.AddSingleton<IConversationExport>(sp => sp.GetRequiredService<ConversationExporter>());
 
-// Register IChatClient — Azure OpenAI via APIM AI Gateway.
-// In Production we fail fast if neither an APIM subscription key nor a direct
+// Register every chat caller through the selected gateway wire contract.
+// In APIM mode, Production fails fast if neither an APIM subscription key nor a direct
 // OpenAI API key is configured while managed identity is disabled.
 var openAiConnection = OpenAiConnectionSettings.Load(
     builder.Configuration,
     builder.Environment);
 
-// The factory owns the gateway wire contract (deployment route, api-version, api-key / managed
-// identity auth) plus the 45s per-attempt timeout, 2 budget-aware retries, and per-try gateway evidence.
-var openAiClientFactory = new OpenAiChatClientFactory(
-    openAiConnection,
-    GatewayModeSettings.Resolve(builder.Configuration));
+// The factory owns mode-specific paths/auth, timeout/retries, and APIM-only evidence.
+var openAiClientFactory = new OpenAiChatClientFactory(openAiConnection);
 
 string agentDeployment = builder.Configuration["OpenAI:Deployment"] ?? agentDef.Model;
 
 builder.Services.AddChatClient(
-    openAiClientFactory.CreateChatClient(agentDeployment).AsIChatClient())
+    openAiClientFactory.CreateIChatClient(agentDeployment))
     .UseFunctionInvocation(configure: client =>
         // Cap tool-call iterations: 3 allows the full tool-calling lifecycle:
         //   Iteration 1 — LLM decides to call tools (fast, ~5-10s).
@@ -918,7 +915,7 @@ builder.Services.AddChatClient(
 string? routerDeployment = builder.Configuration["OpenAI:RouterDeployment"];
 if (!string.IsNullOrWhiteSpace(routerDeployment) && routerDeployment != agentDeployment)
 {
-    IChatClient routerChatClient = openAiClientFactory.CreateChatClient(routerDeployment).AsIChatClient();
+    IChatClient routerChatClient = openAiClientFactory.CreateIChatClient(routerDeployment);
     builder.Services.AddKeyedSingleton("router", routerChatClient);
 }
 else

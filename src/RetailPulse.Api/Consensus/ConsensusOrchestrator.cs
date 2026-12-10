@@ -154,7 +154,7 @@ public class ConsensusOrchestrator : IConsensusCouncil
                 $"Agent timed out after {_agentTimeout.TotalSeconds}s — unable to complete assessment.",
                 0.0, ["timeout"], agentSw.Elapsed);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!OpenAI.AzureAiGatewayException.Contains(ex))
         {
             agentSw.Stop();
             _logger.LogError(ex, "Agent {AgentKey} failed during council vote after {Ms}ms",
@@ -231,7 +231,7 @@ public class ConsensusOrchestrator : IConsensusCouncil
                     [.. keyMetrics], elapsed);
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!OpenAI.AzureAiGatewayException.Contains(ex))
         {
             _logger.LogWarning(ex, "Failed to parse structured vote from {AgentId}, using heuristic", agentId);
         }
@@ -314,7 +314,7 @@ public class ConsensusOrchestrator : IConsensusCouncil
 
             return ParseSynthesis(brand, region, votes, responseText, convenedAt, sw);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!OpenAI.AzureAiGatewayException.Contains(ex))
         {
             _logger.LogError(ex, "Synthesis LLM call failed — building verdict from votes only");
             return BuildFallbackVerdict(brand, region, votes, convenedAt, sw);

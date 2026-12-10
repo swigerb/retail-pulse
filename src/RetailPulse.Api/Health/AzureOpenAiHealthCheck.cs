@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using RetailPulse.Api.OpenAI;
+using RetailPulse.Api.OpenAI.Gateway;
 
 namespace RetailPulse.Api.Health;
 
@@ -9,6 +10,7 @@ namespace RetailPulse.Api.Health;
 /// the whole configured inference path — DNS, TLS, the APIM subscription key, APIM's
 /// managed-identity authentication to Azure AI Foundry, and the upstream account —
 /// rather than merely that some host answered.
+/// Standalone Azure AI Gateway mode is a configuration-only, non-billable degraded check.
 /// </summary>
 public class AzureOpenAiHealthCheck : IHealthCheck
 {
@@ -69,6 +71,13 @@ public class AzureOpenAiHealthCheck : IHealthCheck
     {
         try
         {
+            if (GatewayModeSettings.Resolve(_configuration) == GatewayMode.AzureAIGateway)
+            {
+                OpenAiConnectionSettings.ValidateStandaloneGatewayEndpoint(_configuration["OpenAI:Endpoint"] ?? "");
+                return HealthCheckResult.Degraded(
+                    "Azure AI Gateway endpoint is configured. Configuration-only check: no inference performed; connectivity, Entra authorization, model availability, and APIM policies are not verified.");
+            }
+
             string? endpoint = _configuration["OpenAI:Endpoint"];
             if (string.IsNullOrWhiteSpace(endpoint))
             {
@@ -90,7 +99,7 @@ public class AzureOpenAiHealthCheck : IHealthCheck
                 request.Headers.Add(OpenAiConnectionSettings.ApimSubscriptionKeyHeaderName, apiKey);
             }
 
-            HttpResponseMessage response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            using HttpResponseMessage response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
 
             if (response.IsSuccessStatusCode)
             {
