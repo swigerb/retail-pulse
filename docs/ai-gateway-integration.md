@@ -2,7 +2,7 @@
 
 ## Overview
 
-Retail Pulse routes all LLM calls through Azure API Management (APIM) configured as an **AI Gateway**. This provides:
+Retail Pulse's default deployment routes LLM calls through Azure API Management (APIM) configured as an **AI Gateway**. This provides:
 
 - **Token metering and cost attribution** per request
 - **Rate limiting and quota management** (tokens per minute)
@@ -11,6 +11,13 @@ Retail Pulse routes all LLM calls through Azure API Management (APIM) configured
 - **Managed identity authentication** — no AI model keys in application code
 
 The AI Gateway pattern places APIM between the Retail Pulse API and Azure AI Foundry, giving operators visibility and control over every LLM interaction.
+
+For the separate opt-in dev path, see the
+[Standalone Azure AI Gateway operator guide](standalone-ai-gateway-operator-guide.md).
+It documents the sibling mode/v1/alias contract, isolated deployment, identity,
+privacy-safe browser/runtime acceptance, rollback and cleanup. Its dependency and
+live gates remain unchecked. The APIM policies, telemetry and Control Room described
+on this page are **not** claims of standalone feature or policy parity.
 
 See [ADR-010](adr/010-content-safety-layering.md) for the optional Azure AI
 Content Safety second layer that complements this gateway on the input,
@@ -104,7 +111,9 @@ The default stays the clearly labelled **Synthetic demo mode**.
 
 ## Official Microsoft resources
 
-Azure AI Gateway is a capability set within Azure API Management (APIM) — not a separate Azure product or service.
+The resources below describe **APIM's** AI gateway capabilities. For the separate
+standalone gateway sources and pending source-verification gate, use the
+[standalone operator guide](standalone-ai-gateway-operator-guide.md#microsoft-sources-for-the-required-preflight-review).
 
 - [Azure API Management overview](https://learn.microsoft.com/en-us/azure/api-management/)
 - [AI gateway capabilities in Azure API Management (canonical)](https://learn.microsoft.com/en-us/azure/api-management/genai-gateway-capabilities)

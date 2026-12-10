@@ -53,7 +53,13 @@ https://github.com/user-attachments/assets/7ddea518-926e-4c13-9c4b-62482a7d6675
 
 Retail Pulse is an AI brand-intelligence platform for retail and CPG. Ask a plain-English question about depletion trends, shipment dynamics, or field sentiment; a router hands it to the right specialist agent, which calls live MCP tools and answers with charts built from the returned data.
 
-The backend is .NET 11 on the Microsoft Agent Framework, orchestrated by .NET Aspire. Multi-domain questions run through a plan-first workflow that a reviewer can approve, edit, reject, replan, or send back for clarification. Every LLM call goes through Azure API Management acting as an AI Gateway.
+The backend is .NET 11 on the Microsoft Agent Framework, orchestrated by .NET Aspire. Multi-domain questions run through a plan-first workflow that a reviewer can approve, edit, reject, replan, or send back for clarification. The default deployment routes LLM calls through Azure API Management acting as an AI Gateway.
+
+For the opt-in standalone gateway dev path, see the
+[Standalone Azure AI Gateway operator guide](docs/standalone-ai-gateway-operator-guide.md):
+selection trade-offs, isolated deployment contract, settings, rollback and real-browser
+acceptance. APIM remains the default; sibling implementation and coordinator live
+evidence are explicit pending gates, not a production traffic change.
 
 **What makes it different**
 
