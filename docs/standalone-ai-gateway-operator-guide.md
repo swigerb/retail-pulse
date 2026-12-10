@@ -46,7 +46,7 @@ $env:FoundryAgent__Enabled = 'false'
 
 The base ends in `/default/models/openai/v1`. Do not add `/chat/completions`, an APIM `/inference` suffix, or an API version. The standalone client requests `https://ai.gateway.azure.com/.default`. An APIM key or Cognitive Services token is not a gateway credential. A hosted deployment must run the gateway-aware application image. The baseline Bicep deployment reasserts its APIM settings; keep this option on a dedicated API or explicitly manage its settings after provisioning.
 
-For a local test, start the [MCP server, API and React development UI](../README.md#getting-started) in separate shells; apply the overrides above in the API shell. The default development ports are 5200, 5100 and 5173 respectively. Bind to loopback. The local browser may use the repository's development identity, but the API must authenticate to the **real** gateway. For hosted use, preserve the normal SPA/API sign-in boundary.
+For a local test, start the [MCP server, API and React development UI](../README.md#quick-start) in separate shells; apply the overrides above in the API shell. Set `RETAIL_PULSE_DATA_DIRECTORY` to a new test directory. The default development ports are 5200, 5100 and 5173 respectively. Bind to loopback. The local browser may use the repository's development identity, but the API must authenticate to the **real** gateway. For hosted use, preserve the normal SPA/API sign-in boundary.
 
 ## Prove a browser turn used the gateway
 
