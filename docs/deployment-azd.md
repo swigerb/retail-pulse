@@ -2,6 +2,11 @@
 
 Retail Pulse supports one-command deployment to Azure using the [Azure Developer CLI](https://learn.microsoft.com/azure/developer/azure-developer-cli/).
 
+**Bicep + azd remains the canonical supported baseline.** Operators who need a
+Terraform entry point can use the [versioned Bicep wrapper](../infra/terraform/README.md)
+for a separate dev environment. It provisions the same baseline, not an empty
+gateway; application rollout and post-provision hooks are separate required steps.
+
 ## Required vs Optional Azure resources
 
 The table below is the authoritative "what must exist vs what is opt-in" for

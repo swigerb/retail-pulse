@@ -1,0 +1,24 @@
+# Copy to dev.tfvars (ignored), then replace every placeholder.
+# These are public identifiers, not credentials. Never commit populated inputs.
+subscription_id             = "<dev-subscription-guid>"
+environment_name            = "retail-pulse-tf-dev"
+location                    = "northcentralus"
+foundry_account_name        = "<existing-foundry-account>"
+foundry_resource_group_name = "<existing-foundry-resource-group>"
+model_deployment            = "<existing-model-deployment>"
+entra_tenant_id             = "<entra-tenant-guid>"
+entra_client_id             = "<spa-api-application-client-guid>"
+mcp_gateway_audience        = "<mcp-gateway-application-client-guid>"
+
+# After application rollout, persist all three immutable image references here.
+# images = {
+#   api       = "<registry>.azurecr.io/retail-pulse-api:<immutable-tag>"
+#   mcpserver = "<registry>.azurecr.io/retail-pulse-mcpserver:<immutable-tag>"
+#   teamsbot  = "<registry>.azurecr.io/retail-pulse-teamsbot:<immutable-tag>"
+# }
+
+# Names/types match optional parameters in infra\main.bicep.
+# additional_parameters = {
+#   alwaysWarm = false
+#   mcpGatewayApimClientId = "<apim-managed-identity-application-client-guid>"
+# }
