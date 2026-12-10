@@ -58,8 +58,8 @@ The backend is .NET 11 on the Microsoft Agent Framework, orchestrated by .NET As
 For the opt-in standalone gateway dev path, see the
 [Standalone Azure AI Gateway operator guide](docs/standalone-ai-gateway-operator-guide.md):
 selection trade-offs, isolated deployment contract, settings, rollback and real-browser
-acceptance. APIM remains the default; sibling implementation and coordinator live
-evidence are explicit pending gates, not a production traffic change.
+acceptance. APIM remains the default. [Deploy with Terraform](infra/terraform/README.md)
+for the Retail Pulse baseline or the optional standalone gateway.
 
 **What makes it different**
 
