@@ -7,6 +7,8 @@ Terraform entry point can use the [versioned Bicep wrapper](../infra/terraform/R
 for a separate dev environment. It provisions the same baseline, not an empty
 gateway; application rollout and post-provision hooks are separate required steps.
 
+**Which gateway does `azd up` create?** An Azure API Management service (`Microsoft.ApiManagement/service`) with an inference API and policies. It does **not** create standalone Azure AI Gateway (`Microsoft.ApiManagement/aigateways`). To use that separate resource, follow the [standalone deployment guide](standalone-ai-gateway-operator-guide.md); to decide between them, see the [README comparison](../README.md#azure-ai-gateway-vs-azure-api-management).
+
 ## Required vs Optional Azure resources
 
 The table below is the authoritative "what must exist vs what is opt-in" for
@@ -27,7 +29,7 @@ for the local-only walkthrough).
 | Frontend | Azure Static Web Apps | `infra/modules/static-web-app.bicep` | React/Vite build (Standard SKU); the SPA calls the Container Apps API directly for chat/SignalR |
 | Monitoring | Application Insights + Log Analytics | `infra/modules/monitoring.bicep` | OpenTelemetry sink |
 | App data storage | Container-local temp (no durable volume) | — | See "App data storage" note below. |
-| AI Gateway | Azure API Management (Developer) | `infra/modules/apim.bicep`, `infra/modules/apim-openai-api.bicep` | Token limits, metrics, managed-identity auth to Azure OpenAI; verified live by `scripts/Verify-ApimAiGateway.ps1` |
+| Default inference gateway | Azure API Management (Developer) | `infra/modules/apim.bicep`, `infra/modules/apim-openai-api.bicep` | APIM token limits, metrics and managed-identity auth to Azure OpenAI; verified by `scripts/Verify-ApimAiGateway.ps1` |
 | Authentication | Microsoft Entra ID (single-tenant, MSAL PKCE) | `infra/modules/entra-*.bicep`, `scripts/Setup-EntraApp.ps1` | Only auth mode ever deployed to production — see [ADR-005](./adr/005-provider-neutral-authentication.md) and [authentication-entra.md](./authentication-entra.md). |
 
 ### Optional (opt-in — every one is off by default)
@@ -246,7 +248,7 @@ azd env select dev
 
 ## AI Gateway (APIM)
 
-The AI Gateway is provisioned directly by `infra/main.bicep`:
+The APIM service and inference API are provisioned by `infra/main.bicep`:
 
 - `infra/modules/apim.bicep` creates the Developer-tier APIM instance, service-level diagnostic settings, and the `appinsights-logger` / `azuremonitor` loggers.
 - `infra/modules/apim-openai-api.bicep` attaches the Azure AI Foundry backend, inference API, AI Gateway policy, API-level diagnostics, APIM subscription, and the cross-resource-group `Cognitive Services OpenAI User` assignment for the APIM managed identity.
@@ -518,7 +520,7 @@ The post-provision hook (`azd-hooks/postprovision.*`) also:
 - Runs the **mandatory APIM AI Gateway live verifier**
   (`scripts/Verify-ApimAiGateway.ps1`) as a hard gate — a live invariant failure fails
   the whole `azd up` rather than reporting false success. See
-  [AI Gateway Integration → Mandatory post-provision verifier gate](ai-gateway-integration.md#mandatory-post-provision-verifier-gate).
+  [APIM integration → Mandatory post-provision verifier gate](ai-gateway-integration.md#mandatory-post-provision-verifier-gate).
 
 The Anonymous and GitHub provider modes are fully implemented but **never deployed** by
 `azd up` — they are opt-in, fail-closed capabilities for non-production environments

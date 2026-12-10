@@ -1,22 +1,18 @@
-# AI Gateway Integration
+# AI gateway policies in Azure API Management (APIM)
 
 ## Overview
 
-Retail Pulse's default deployment routes LLM calls through Azure API Management (APIM) configured as an **AI Gateway**. This provides:
+This guide covers the **default hosted route**: model requests pass through an inference API on an Azure API Management instance (`Microsoft.ApiManagement/service`). Here, *AI gateway* means APIM capabilities, not a second Azure resource. For the dedicated `Microsoft.ApiManagement/aigateways` resource, use the [standalone Azure AI Gateway guide](standalone-ai-gateway-operator-guide.md). [Compare the two routes](../README.md#azure-ai-gateway-vs-azure-api-management) before choosing a guide.
+
+The APIM integration provides:
 
 - **Token metering and cost attribution** per request
 - **Rate limiting and quota management** (tokens per minute)
-- **Full request/response tracing** with prompt/completion capture
+- **APIM diagnostics** for model calls; content capture depends on the configured logging and safety settings
 - **Circuit breaker** protection against 429 throttling
 - **Managed identity authentication** — no AI model keys in application code
 
-The AI Gateway pattern places APIM between the Retail Pulse API and Azure AI Foundry, giving operators visibility and control over every LLM interaction.
-
-For the separate opt-in dev path, see the
-[Standalone Azure AI Gateway operator guide](standalone-ai-gateway-operator-guide.md).
-It documents the OpenAI v1 endpoint and model alias, isolated deployment, identity,
-browser verification, rollback and cleanup. The APIM policies, telemetry and Control Room described
-on this page are **not** claims of standalone feature or policy parity.
+The APIM policies and `x-rp-gw-*` headers described here apply only on this route. The standalone client does not interpret them as evidence.
 
 See [ADR-010](adr/010-content-safety-layering.md) for the optional Azure AI
 Content Safety second layer that complements this gateway on the input,
@@ -124,11 +120,11 @@ standalone gateway sources and deployment procedure, use the
 
 ## Architecture
 
-![Retail Pulse AI Gateway Architecture](retail-pulse-ai-gateway.png)
+![Default architecture: the Retail Pulse API calls Foundry through APIM](retail-pulse-ai-gateway.png)
 
-### AI Gateway Request Pipeline
+### APIM request pipeline
 
-![Retail Pulse AI Gateway Request Pipeline](retail-pulse-ai-gateway-request-pipeline.png)
+![Request and response processing by APIM policies](retail-pulse-ai-gateway-request-pipeline.png)
 
 ## Deployment
 
@@ -385,18 +381,16 @@ azd env get-values | Select-String "AZURE_APIM_(GATEWAY_URL|INFERENCE_ENDPOINT|I
 
 ### 3. Configure Retail Pulse
 
-For local development, set the endpoint and subscription key explicitly. The app no longer hardcodes any sandbox APIM URL:
+For local development, select APIM explicitly and set its inference endpoint, deployment and subscription key:
 
 ```bash
+dotnet user-secrets set "OpenAI:GatewayMode" "Apim" --project src/RetailPulse.Api
 dotnet user-secrets set "OpenAI:Endpoint" "https://<your-apim-gateway>.azure-api.net/inference" --project src/RetailPulse.Api
+dotnet user-secrets set "OpenAI:Deployment" "<your-deployment-name>" --project src/RetailPulse.Api
 dotnet user-secrets set "OpenAI:ApimSubscriptionKey" "<your-apim-subscription-key>" --project src/RetailPulse.Api
 ```
 
-> **Bypass APIM:** To go direct to Azure AI Foundry (e.g., for debugging):
-> ```bash
-> dotnet user-secrets set "OpenAI:Endpoint" "https://<your-ai-foundry>.services.ai.azure.com/api/projects/<project>/openai/v1" --project src/RetailPulse.Api
-> dotnet user-secrets set "OpenAI:ApiKey" "<your-direct-openai-key>" --project src/RetailPulse.Api
-> ```
+Calling a Foundry account directly for local debugging bypasses both gateways. It is not how you select standalone Azure AI Gateway.
 
 ### 4. Verify Analytics
 
