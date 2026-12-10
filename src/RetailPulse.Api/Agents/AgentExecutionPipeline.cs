@@ -9,6 +9,7 @@ using RetailPulse.Api.Auth;
 using RetailPulse.Api.Budget;
 using RetailPulse.Api.Hubs;
 using RetailPulse.Api.Middleware;
+using RetailPulse.Api.OpenAI;
 using RetailPulse.Api.Telemetry;
 using RetailPulse.Api.Tools;
 using RetailPulse.Contracts;
@@ -222,7 +223,7 @@ public partial class AgentExecutionPipeline : IAgentExecutionPipeline
         {
             return HandleTimeoutError(ex, sw, thoughtActivity, context.AgentName, sessionId);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!AzureAiGatewayException.Contains(ex))
         {
             return HandleUnexpectedError(ex, sw, thoughtActivity, context.AgentName, sessionId);
         }
@@ -569,7 +570,7 @@ public partial class AgentExecutionPipeline : IAgentExecutionPipeline
         {
             return HandleTimeoutError(ex, sw, thoughtActivity, context.AgentName, sessionId);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!AzureAiGatewayException.Contains(ex))
         {
             return HandleUnexpectedError(ex, sw, thoughtActivity, context.AgentName, sessionId);
         }

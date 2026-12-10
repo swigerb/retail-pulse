@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.Extensions.AI;
+using RetailPulse.Api.OpenAI;
 using RetailPulse.Contracts.Memory;
 
 namespace RetailPulse.Api.Memory;
@@ -134,7 +135,7 @@ public class MemoryExtractionService
                 entries.Count, userId, !string.IsNullOrEmpty(extraction.Summary),
                 extraction.Entities.Count, !string.IsNullOrEmpty(extraction.Preference));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!AzureAiGatewayException.Contains(ex))
         {
             _logger.LogWarning(ex, "Memory extraction failed for user {UserId} — skipping", userId);
         }

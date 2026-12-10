@@ -88,3 +88,15 @@ ci-*.log
 *.mov
 *.webm
 .squad/backend/
+
+# Terraform: keep provider locks, never local inputs, plans, compiled templates or state.
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+*.tfvars.json
+crash.log
+crash.*.log
+infra/terraform/generated/
+infra/terraform/standalone-gateway/generated/

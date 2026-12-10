@@ -30,6 +30,7 @@ using RetailPulse.Contracts.Caching;
 using RetailPulse.Contracts.Cards;
 using RetailPulse.Contracts.Consensus;
 using RetailPulse.Contracts.Observability;
+using RetailPulse.Contracts.Persistence;
 using RetailPulse.Contracts.Routing;
 using RetailPulse.Contracts.Tracing;
 using ChatRequest = RetailPulse.Contracts.ChatRequest;
@@ -67,8 +68,9 @@ public static class ChatEndpoints
             // 90s default for the fast path; the plan ceiling is applied later, only when
             // the hybrid execution decider (issue #95) selects the plan path.
             ChatTimeoutOptions timeouts = chatTimeoutOptions?.Value ?? new ChatTimeoutOptions();
-            using var requestCts = CancellationTokenSource.CreateLinkedTokenSource(clientCt);
-            requestCts.CancelAfter(timeouts.SingleShot);
+            using var callerCts = CancellationTokenSource.CreateLinkedTokenSource(clientCt);
+            using var deadline = new CancellationTokenSource(timeouts.SingleShot);
+            using var requestCts = CancellationTokenSource.CreateLinkedTokenSource(callerCts.Token, deadline.Token);
             CancellationToken ct = requestCts.Token;
 
             try
@@ -126,7 +128,7 @@ public static class ChatEndpoints
                 // caller owns this scope before cancelling. The disposable is released on
                 // request completion so a finished run cannot be re-cancelled.
                 using IDisposable? cancellationHandle = cancellationRegistry?.Register(
-                    ExecutionCancellationRegistry.ChatScope, sessionId, userId, requestCts);
+                    ExecutionCancellationRegistry.ChatScope, sessionId, userId, callerCts);
 
                 // ── Guardrails: input check ──────────────────────────────────────
                 GuardrailResult guardrailResult = await guardrails.CheckInputAsync(request, ct);
@@ -594,7 +596,7 @@ public static class ChatEndpoints
                     // abort, so this only lengthens the timeout, never the abort.
                     if (timeouts.Plan > timeouts.SingleShot)
                     {
-                        requestCts.CancelAfter(timeouts.Plan);
+                        deadline.CancelAfter(timeouts.Plan);
                     }
 
                     List<ISpecialistAgent> roster = [.. specialists];
@@ -614,17 +616,15 @@ public static class ChatEndpoints
                             DetectedIntents = decision.DetectedIntents ?? [],
                             TraceId = traceId,
                             ParentSpanId = chatActivity?.SpanId.ToString(),
-                        }, ct);
+                        }, callerCts.Token, deadline.Token);
 
                     // Plan review (#94) may suspend the plan for reviewer
                     // input. The endpoint MUST NOT block on the review
                     // timeout: instead, return 202 Accepted with the plan
                     // and review request identifiers so the client (a) knows
                     // its request was accepted and (b) can poll or subscribe
-                    // for the final response. When review is disabled or the
-                    // plan completed without suspension, the shape below
-                    // still returns 200 with the existing ChatResponse
-                    // envelope — no behavior change on that path.
+                    // for the final response. Only publish completed step text
+                    // as an answer when execution itself succeeded.
                     if (planResult.IsSuspended)
                     {
                         return Results.Accepted(
@@ -638,6 +638,17 @@ public static class ChatEndpoints
                                 sessionId,
                                 message = "Plan is awaiting reviewer input. Subscribe to the telemetry hub for 'plan_final_response' or poll GET /api/plans/{planId}.",
                             });
+                    }
+
+                    if (planResult.Status is PlanStatus.Failed or PlanStatus.Cancelled)
+                    {
+                        (int status, string code) = (planResult.Status, planResult.TimedOut) switch
+                        {
+                            (PlanStatus.Cancelled, _) => (StatusCodes.Status499ClientClosedRequest, "plan_cancelled"),
+                            (_, true) => (StatusCodes.Status504GatewayTimeout, "request_timeout"),
+                            _ => (StatusCodes.Status503ServiceUnavailable, "plan_failed"),
+                        };
+                        return Results.Json(new { error = planResult.Reply, code, planResult.PlanId }, statusCode: status);
                     }
 
                     // Output guardrail parity — the single-specialist path filters the
@@ -958,7 +969,7 @@ public static class ChatEndpoints
 
                 return Results.Ok(response);
             }
-            catch (OperationCanceledException) when (clientCt.IsCancellationRequested)
+            catch (OperationCanceledException) when (callerCts.IsCancellationRequested)
             {
                 // Client navigated away or aborted — no response needed.
                 logger.LogInformation("Chat request cancelled by client for session {SessionId}", request.SessionId);
@@ -1028,6 +1039,7 @@ public static class ChatEndpoints
         .ProducesValidationProblem()
         .Produces(StatusCodes.Status429TooManyRequests)
         .Produces(StatusCodes.Status503ServiceUnavailable)
+        .Produces(StatusCodes.Status504GatewayTimeout)
         .RequireAuthorization()
         .RequireRateLimiting("strict")
         .WithGatewayEvidence();

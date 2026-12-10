@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using RetailPulse.Api.Agents;
 using RetailPulse.Api.Hubs;
+using RetailPulse.Api.OpenAI;
 using RetailPulse.Contracts;
 using RetailPulse.Tests.Fixtures;
 
@@ -20,6 +21,27 @@ namespace RetailPulse.Tests.Agents;
 /// </summary>
 public class AgentPipelineTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AzureAiGatewayFailure_PropagatesInsteadOfReturningSyntheticReply(bool withProgress)
+    {
+        var failure = new AzureAiGatewayException(new HttpRequestException("Gateway unavailable."));
+        var chatClient = new Mock<IChatClient>();
+        chatClient.Setup(client => client.GetResponseAsync(
+            It.IsAny<IEnumerable<ChatMessage>>(), It.IsAny<ChatOptions>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(failure);
+        var pipeline = new AgentExecutionPipeline(
+            chatClient.Object, AgentTestFixtures.CreateMockHubContext(),
+            new ConfigurationBuilder().Build(), NullLogger<AgentExecutionPipeline>.Instance);
+
+        Func<Task> call = () => withProgress
+            ? pipeline.ExecuteWithProgressAsync(CreateContext("Question"))
+            : pipeline.ExecuteAsync(CreateContext("Question"));
+
+        (await call.Should().ThrowAsync<AzureAiGatewayException>()).Which.Should().BeSameAs(failure);
+    }
+
     #region BuildMessages — basic construction
 
     [Fact]

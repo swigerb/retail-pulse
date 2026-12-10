@@ -210,6 +210,15 @@ public static class PlanReviewTerminalReason
     /// <summary>Replan round cap exhausted; plan terminated without executing.</summary>
     public const string ReplanExhausted = "PlanReviewReplanExhausted";
 
+    /// <summary>The gateway failed to produce a revised proposal.</summary>
+    public const string ReplanFailed = "PlanReviewReplanFailed";
+
+    /// <summary>The approved plan did not finish executing successfully.</summary>
+    public const string ExecutionFailed = "PlanExecutionFailed";
+
+    /// <summary>The caller cancelled execution of an approved plan.</summary>
+    public const string ExecutionCancelled = "PlanExecutionCancelled";
+
     /// <summary>Reviewer edited the plan down to zero steps.</summary>
     public const string EditedToEmpty = "PlanReviewEditedToEmpty";
 

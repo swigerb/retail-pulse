@@ -23,6 +23,31 @@ namespace RetailPulse.Tests.Planning;
 /// </summary>
 public sealed class PlanExecutorTests
 {
+    [Fact]
+    public async Task AzureAiGatewayFailure_PropagatesAndPersistsFailedStepAndPlan_WithoutRunningNextStep()
+    {
+        var store = new RecordingPlanStore();
+        PlanExecutor executor = NewExecutor(store, new RecordingCostTracker(), new RecordingTraceCollector());
+        var failure = new Api.OpenAI.AzureAiGatewayException(new HttpRequestException("Gateway unavailable."));
+        bool nextInvoked = false;
+        var lookup = new Dictionary<string, ISpecialistAgent>
+        {
+            ["first"] = MakeSpecialist("first", "unused", throwException: failure),
+            ["second"] = MakeSpecialist("second", "unused", onInvoke: () => nextInvoked = true),
+        };
+        PlanExecutionRequest request = MakeExecutionRequest(lookup,
+            ("first", "first", "analyze"), ("second", "second", "continue"));
+
+        Func<Task> call = async () => await executor.ExecuteAsync(request, CancellationToken.None);
+
+        Exception propagated = (await call.Should().ThrowAsync<Exception>()).Which;
+        Api.OpenAI.AzureAiGatewayException.Contains(propagated).Should().BeTrue();
+        nextInvoked.Should().BeFalse();
+        store.StatusUpdates.Last().Status.Should().Be(PlanStatus.Failed);
+        store.StepUpdates.Last(update => update.StepId == "planZ-s0").Status.Should().Be(PlanStepStatus.Failed);
+        store.StepUpdates.Last(update => update.StepId == "planZ-s1").Status.Should().Be(PlanStepStatus.Skipped);
+    }
+
     private sealed class RecordingPlanStore : IPlanStore
     {
         public ConcurrentQueue<PlanWrite> Creates { get; } = new();

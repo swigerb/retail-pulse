@@ -37,6 +37,8 @@ import type {
  */
 export const PLAN_FAILURE_TERMINAL_REASONS: ReadonlySet<string> = new Set([
   'PlanReviewReplanExhausted',
+  'PlanReviewReplanFailed',
+  'PlanExecutionFailed',
   'PlanReviewEditedToEmpty',
   'PlanReviewEditInvalid',
   'PlanReviewTimedOut',
@@ -534,15 +536,13 @@ export function planReducer(state: PlanAppState, action: PlanAction): PlanAppSta
     case 'PLAN_FINAL': {
       if (!state.active || state.active.planId !== action.planId) return state;
       const finished = Date.now();
-      const status: PlanStatus = isFailureTerminalReason(action.terminalReason)
-        ? 'failed'
-        : state.active.status === 'awaiting_review'
-          ? 'completed'
-          : state.active.status === 'awaiting_clarification'
-            ? 'completed'
-            : state.active.status === 'failed' || state.active.status === 'cancelled' || state.active.status === 'unusable'
-              ? state.active.status
-              : 'completed';
+      const status: PlanStatus = action.terminalReason === 'PlanExecutionCancelled'
+        ? 'cancelled'
+        : isFailureTerminalReason(action.terminalReason)
+          ? 'failed'
+          : state.active.status === 'failed' || state.active.status === 'cancelled' || state.active.status === 'unusable'
+            ? state.active.status
+            : 'completed';
       // Freshest wins: an explicit chart array on the terminal event overwrites
       // any prior charts. `undefined` (event carried no chart field at all)
       // preserves what the reducer already has so a broadcast without charts

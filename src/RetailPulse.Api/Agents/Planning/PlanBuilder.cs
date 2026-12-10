@@ -3,6 +3,7 @@ using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using RetailPulse.Api.Agents.Specialists;
 using RetailPulse.Api.Models;
+using RetailPulse.Api.OpenAI;
 using RetailPulse.Api.Persistence;
 using RetailPulse.Contracts;
 using RetailPulse.Contracts.Routing;
@@ -106,7 +107,7 @@ public sealed class PlanBuilder
         {
             throw;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!AzureAiGatewayException.Contains(ex))
         {
             _logger.LogWarning(ex, "Planner LLM call failed; treating plan as unusable.");
             return new PlanBuildResult { Steps = [], UnusableReason = "planner call failed: " + ex.Message };

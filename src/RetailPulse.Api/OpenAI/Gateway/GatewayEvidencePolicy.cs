@@ -64,13 +64,25 @@ public sealed class GatewayEvidencePolicy(GatewayMode mode) : PipelinePolicy
             if (message.Response is not { } response)
             {
                 GatewayEvidenceCollector.Record(GatewayCallEvidence.Empty(
-                    mode == GatewayMode.Apim ? GatewayEvidenceStatus.Unavailable : GatewayEvidenceStatus.Bypassed));
+                    mode == GatewayMode.Direct ? GatewayEvidenceStatus.Bypassed : GatewayEvidenceStatus.Unavailable));
                 return;
             }
 
-            GatewayEvidenceCollector.Record(mode == GatewayMode.Apim
-                ? GatewayEvidenceHeaders.Parse(response)
-                : GatewayCallEvidence.Empty(GatewayEvidenceStatus.Bypassed, response.Status));
+            if (mode == GatewayMode.AzureAIGateway)
+            {
+                // This service returns a native request ID, not Retail Pulse's APIM policy headers.
+                string? id = response.Headers.TryGetValue("apim-request-id", out string? raw)
+                    && Guid.TryParseExact(raw, "D", out Guid parsed) ? parsed.ToString("D") : null;
+                GatewayEvidenceStatus status = response.Status >= 400 ? GatewayEvidenceStatus.Failed
+                    : id is null ? GatewayEvidenceStatus.Unavailable : GatewayEvidenceStatus.Observed;
+                GatewayEvidenceCollector.Record(GatewayCallEvidence.Empty(status, response.Status) with { GatewayRequestId = id });
+            }
+            else
+            {
+                GatewayEvidenceCollector.Record(mode == GatewayMode.Apim
+                    ? GatewayEvidenceHeaders.Parse(response)
+                    : GatewayCallEvidence.Empty(GatewayEvidenceStatus.Bypassed, response.Status));
+            }
         }
         catch (Exception)
         {

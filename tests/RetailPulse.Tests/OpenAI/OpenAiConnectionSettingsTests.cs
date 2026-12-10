@@ -8,6 +8,80 @@ namespace RetailPulse.Tests.OpenAI;
 
 public class OpenAiConnectionSettingsTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void StandaloneEndpoint_RequiresExplicitGatewayMode_InEveryEnvironment(bool isDevelopment)
+    {
+        IConfiguration config = CreateConfig(
+            endpoint: "https://sample.ai.gateway.azure.com/default/models/openai/v1",
+            apimSubscriptionKey: "unused-key");
+
+        Action load = () => OpenAiConnectionSettings.Load(config, CreateEnvironment(isDevelopment));
+
+        load.Should().Throw<InvalidOperationException>().WithMessage("*OpenAI:GatewayMode=AzureAIGateway*");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AzureAiGateway_UsesEntraWithoutKeys_InEveryEnvironment(bool isDevelopment)
+    {
+        IConfiguration config = StandaloneConfig();
+        config["OpenAI:ApiKey"] = null;
+        config["OpenAI:ApimSubscriptionKey"] = null;
+        var settings = OpenAiConnectionSettings.Load(config, CreateEnvironment(isDevelopment));
+        settings.AuthenticationMode.Should().Be(OpenAiAuthenticationMode.EntraId);
+        settings.ApiKey.Should().BeNull();
+        settings.GatewayMode.Should().Be(Api.OpenAI.Gateway.GatewayMode.AzureAIGateway);
+    }
+
+    [Theory]
+    [InlineData("http://sample.ai.gateway.azure.com/default/models/openai/v1")]
+    [InlineData("https://sample.azure-api.net/default/models/openai/v1")]
+    [InlineData("https://sample.openai.azure.com/default/models/openai/v1")]
+    [InlineData("https://sample.ai.gateway.azure.com/inference")]
+    [InlineData("https://sample.ai.gateway.azure.com/default/models/openai/v1/chat/completions")]
+    [InlineData("https://sample.ai.gateway.azure.com/default/models/openai/v1?api-version=v1")]
+    [InlineData("https://sample.ai.gateway.azure.com/default/models/openai/v1#fragment")]
+    [InlineData("https://user:password@sample.ai.gateway.azure.com/default/models/openai/v1")]
+    [InlineData("/default/models/openai/v1")]
+    public void AzureAiGateway_RejectsInvalidEndpoints_EvenInDevelopment(string endpoint)
+    {
+        Action load = () => OpenAiConnectionSettings.Load(StandaloneConfig(endpoint), CreateEnvironment(true));
+        load.Should().Throw<InvalidOperationException>().WithMessage("*OpenAI:Endpoint*");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void AzureAiGateway_RequiresAnExplicitModelAlias(string? alias)
+    {
+        Action load = () => OpenAiConnectionSettings.Load(StandaloneConfig(alias: alias), CreateEnvironment(true));
+        load.Should().Throw<InvalidOperationException>().WithMessage("*OpenAI:Deployment*model alias*");
+    }
+
+    [Fact]
+    public void AzureAiGateway_RejectsAnEnabledDirectFoundryChatClient()
+    {
+        IConfiguration config = StandaloneConfig();
+        config["FoundryAgent:Enabled"] = "true";
+        Action load = () => OpenAiConnectionSettings.Load(config, CreateEnvironment(false));
+        load.Should().Throw<InvalidOperationException>().WithMessage("*FoundryAgent:Enabled*");
+    }
+
+    private static IConfiguration StandaloneConfig(
+        string endpoint = "https://sample.ai.gateway.azure.com/default/models/openai/v1", string? alias = "chat-alias") =>
+        new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["OpenAI:GatewayMode"] = "AzureAIGateway",
+            ["OpenAI:Endpoint"] = endpoint,
+            ["OpenAI:Deployment"] = alias,
+            ["OpenAI:ApiKey"] = "ignored-backend-key",
+            ["OpenAI:ApimSubscriptionKey"] = "ignored-subscription-key",
+        }).Build();
+
     [Fact]
     public void Load_PrefersApimSubscriptionKey_WhenManagedIdentityDisabled()
     {
