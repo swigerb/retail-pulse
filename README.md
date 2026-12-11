@@ -246,9 +246,9 @@ Retail Pulse implements enterprise-grade patterns:
 
 ## Architecture
 
-![Retail Pulse Architecture](docs/architecture-diagram.png)
+![Retail Pulse architecture with APIM or standalone Azure AI Gateway for model inference](docs/architecture-diagram.png)
 
-<sub>This diagram shows the default APIM deployment. In standalone mode only the model inference route changes. [Diagram source](docs/architecture-diagram.html).</sub>
+<sub>The hosted demo uses APIM. With [standalone Azure AI Gateway](docs/standalone-ai-gateway-operator-guide.md), only the model inference route changes; MCP tools keep their existing route. [Diagram source](docs/architecture-diagram.html).</sub>
 
 ### Solution Architecture (6 projects + frontend)
 
