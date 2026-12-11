@@ -98,7 +98,7 @@
 
 <h1>Retail Pulse Architecture</h1>
 <div class="sub">
-  .NET 11 &middot; Microsoft Agent Framework 1.18 &middot; MCP tools &middot; APIM AI Gateway &middot; content-pack tenanting
+  .NET 11 &middot; Microsoft Agent Framework 1.18 &middot; MCP tools &middot; APIM AI Gateway or standalone Azure AI Gateway &middot; content-pack tenanting
 </div>
 
 <div class="cols">
@@ -226,19 +226,34 @@
     </div>
 
     <div class="box gw">
-      <h3>🛡️ APIM AI Gateway <span class="req required">required</span></h3>
-      <div class="meta">Every LLM call routes through it — there is no direct-to-Azure-OpenAI path, and a deployment test enforces that.</div>
-      <ul>
-        <li>Token limit 80,000 TPM per subscription</li>
-        <li>Token metrics to App Insights &middot; LLM request/response logging</li>
-        <li>Circuit breaker on 429 &middot; managed identity to Foundry</li>
-        <li>Operations: <code>createChatCompletion</code>, <code>listModels</code></li>
-      </ul>
+      <h3>🛡️ Model inference gateway <span class="req required">one required</span></h3>
+      <div class="meta">RetailPulse.Api sends model calls through one gateway to Foundry. A deployment test rules out direct Azure OpenAI calls.</div>
+      <div class="inner">
+        <div>
+          <h4>APIM AI Gateway</h4>
+          <div class="meta">Default for <code>azd up</code> and the hosted demo</div>
+          <ul>
+            <li>80,000 tokens per minute per subscription</li>
+            <li>Token metrics to App Insights; LLM request/response logging</li>
+            <li>Circuit breaker on 429; managed identity to Foundry</li>
+            <li>Operations: <code>createChatCompletion</code>, <code>listModels</code></li>
+          </ul>
+        </div>
+        <div>
+          <h4>Azure AI Gateway</h4>
+          <div class="meta">Opt-in &middot; standalone Azure resource</div>
+          <ul>
+            <li>The API uses Entra ID to call a model alias</li>
+            <li>The gateway uses its managed identity to call Foundry</li>
+            <li>Model calls skip APIM; MCP tool routing stays the same</li>
+          </ul>
+        </div>
+      </div>
     </div>
 
     <div class="box ai">
       <h3>🧠 Azure AI Foundry <span class="req required">required</span></h3>
-      <div class="meta">Chat completions behind the gateway</div>
+      <div class="meta">Serves chat completions through either gateway</div>
       <ul>
         <li><code>gpt-5.4-mini</code> deployment</li>
         <li>Model-agnostic through <code>IChatClient</code></li>
@@ -279,7 +294,7 @@
 </div>
 
 <div class="legend">
-  <div><b>Required</b> — provisioned by <code>infra/main.bicep</code> on every deployment</div>
+  <div><b>Required</b> — <code>infra/main.bicep</code> provisions these in the default deployment</div>
   <div><b>Optional</b> — enabled by configuration; absent by default</div>
   <div><b>Agents &amp; tenants are data</b> — YAML in <code>packs/</code>, no C# change</div>
   <div><b>Charts</b> — built from tool data, not model output</div>
